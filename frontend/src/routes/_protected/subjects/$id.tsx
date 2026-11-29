@@ -1,13 +1,6 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import {
-  CalendarDays,
-  FileText,
-  File as FileIcon,
-  Search,
-  ArrowLeft,
-  Pencil,
-} from "lucide-react";
+import { CalendarDays, Search, ArrowLeft, Pencil } from "lucide-react";
 
 import { TaskList } from "@/widgets/task-list";
 import {
@@ -19,7 +12,7 @@ import {
   type TaskTypeFilter,
 } from "@/entities/task/model/filters";
 import { getTaskTypeCounts } from "@/entities/task/model/task-type-counts";
-import { UploadSubjectFile } from "@/features/subject/upload-file/upload-subject-file";
+import { SubjectFilesSidebar } from "@/features/subject/attachments/subject-files-sidebar";
 import { CreateSubjectDialog } from "@/features/subject/create-subject/ui/create-subject-dialog";
 import { CreateTaskButton } from "@/features/task/create-task";
 import { UpdateSubjectEventDialog } from "@/features/subject/update-subject";
@@ -29,13 +22,11 @@ import {
   ApiError,
   getGetSubjectQueryOptions,
   getGetSubjectTasksQueryOptions,
-  type SubjectFile,
   useGetSubjectSuspense,
   useGetSubjectTasksSuspense,
 } from "@/shared/api";
 import { EXAM_TYPE_LABELS } from "@/entities/subject";
 import { formatStudyDate } from "@/shared/lib/study-date";
-import { formatBytes, toAbsoluteUrl } from "@/shared/utils";
 
 export const Route = createFileRoute("/_protected/subjects/$id")({
   params: {
@@ -74,84 +65,6 @@ export const Route = createFileRoute("/_protected/subjects/$id")({
   },
   component: SubjectPage,
 });
-
-function SubjectFilesSidebar({
-  files,
-  subjectId,
-}: {
-  files: SubjectFile[];
-  subjectId: number;
-}) {
-  return (
-    <aside className="w-full shrink-0 lg:w-72">
-      <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
-        <h2 className="text-base font-semibold tracking-tight text-foreground">
-          Материалы курса
-        </h2>
-        <UploadSubjectFile subjectId={subjectId} />
-        {files.length === 0 && (
-          <p className="mt-3 text-sm text-muted-foreground">
-            Файлов пока нет. Можно добавить PDF или TXT.
-          </p>
-        )}
-
-        <div className="mt-4 flex flex-col gap-2">
-          {files.map((file) => {
-            const formattedSize = formatBytes(file.size_bytes);
-            const url = toAbsoluteUrl(file.url);
-
-            const isText =
-              file.content_type.startsWith("text/plain") ||
-              file.name.toLowerCase().endsWith(".txt");
-
-            const iconWrapperClass = isText
-              ? "bg-blue-50 text-blue-500 group-hover:bg-blue-100"
-              : "bg-red-50 text-red-500 group-hover:bg-red-100";
-
-            const label = isText ? "TXT" : "PDF";
-            const IconComponent = isText ? FileText : FileIcon;
-
-            return (
-              <a
-                key={file.url}
-                href={url}
-                target="_blank"
-                rel="noreferrer"
-                className="group flex cursor-pointer items-center gap-3 rounded-2xl border border-transparent p-3 transition-all duration-200 hover:border-border hover:bg-muted"
-              >
-                <div
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors ${iconWrapperClass}`}
-                >
-                  <IconComponent strokeWidth={1.5} size={22} />
-                </div>
-
-                <div className="flex min-w-0 flex-1 flex-col justify-center">
-                  <p className="truncate text-sm font-medium leading-tight text-foreground">
-                    {file.name}
-                  </p>
-
-                  <div className="mt-1 flex items-center gap-1.5">
-                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {label}
-                    </span>
-
-                    <span className="text-[12px] text-muted-foreground">
-                      {formattedSize}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="text-muted-foreground/60 opacity-0 transition-all duration-200 group-hover:text-muted-foreground group-hover:opacity-100">
-                  <Search size={18} strokeWidth={2} />
-                </div>
-              </a>
-            );
-          })}
-        </div>
-      </div>
-    </aside>
-  );
-}
 
 function SubjectPage() {
   const { id } = Route.useParams();

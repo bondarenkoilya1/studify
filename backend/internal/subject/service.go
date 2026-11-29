@@ -285,11 +285,8 @@ func (s *Service) attachFile(ctx context.Context, subjectID, userID int64, path,
 	`, subjectID, userID).Scan(&present); err != nil {
 		return err
 	}
-	var count, used int64
-	if err := tx.QueryRowContext(ctx, `
-		SELECT COUNT(*), COALESCE(SUM(f.size_bytes), 0)
-		FROM subjects_files f JOIN subjects s ON s.id = f.subject_id WHERE s.user_id = $1
-	`, userID).Scan(&count, &used); err != nil {
+	count, used, err := getAttachmentUsage(ctx, tx, userID)
+	if err != nil {
 		return err
 	}
 	if count >= maxUserFiles || size > maxUserFileSize-used {
@@ -299,6 +296,16 @@ func (s *Service) attachFile(ctx context.Context, subjectID, userID int64, path,
 		return err
 	}
 	return tx.Commit()
+}
+
+func (s *Service) getAttachmentQuota(ctx context.Context, userID int64) (attachmentQuota, error) {
+	count, used, err := getAttachmentUsage(ctx, s.db, userID)
+	return attachmentQuota{
+		UsedFiles: count,
+		UsedBytes: used,
+		MaxFiles:  maxUserFiles,
+		MaxBytes:  maxUserFileSize,
+	}, err
 }
 
 func checkLocalThumbnail(next, current *string) error {

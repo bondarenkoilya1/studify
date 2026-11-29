@@ -390,6 +390,56 @@ func (h *Handler) UploadFile(w http.ResponseWriter, r *http.Request) {
 	util.WriteJSON(w, r, http.StatusOK, fileResponse{FileURL: path})
 }
 
+func (h *Handler) DeleteFile(w http.ResponseWriter, r *http.Request) {
+	userID, err := httpx.GetUserID(r)
+	if err != nil {
+		httpx.WriteError(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	subjectID, err := httpx.GetID(r)
+	if err != nil || subjectID <= 0 {
+		httpx.WriteError(w, "invalid subject id", http.StatusBadRequest)
+		return
+	}
+	fileID, err := strconv.ParseInt(chi.URLParam(r, "fileId"), 10, 64)
+	if err != nil || fileID <= 0 {
+		httpx.WriteError(w, "invalid file id", http.StatusBadRequest)
+		return
+	}
+
+	if err := deleteSubjectFile(r.Context(), h.Service.db, userID, subjectID, fileID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			httpx.WriteError(w, "file not found", http.StatusNotFound)
+			return
+		}
+		slog.ErrorContext(r.Context(), "failed to delete subject file",
+			util.AttrUserID(userID), util.AttrSubjectID(subjectID), util.AttrError(err),
+		)
+		httpx.WriteError(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) GetAttachmentQuota(w http.ResponseWriter, r *http.Request) {
+	userID, err := httpx.GetUserID(r)
+	if err != nil {
+		httpx.WriteError(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	quota, err := h.Service.getAttachmentQuota(r.Context(), userID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "failed to read attachment quota", util.AttrUserID(userID), util.AttrError(err))
+		httpx.WriteError(w, "internal server error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	util.WriteJSON(w, r, http.StatusOK, quota)
+}
+
 func (h *Handler) DownloadFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	userID, err := httpx.GetUserID(r)

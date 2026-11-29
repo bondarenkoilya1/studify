@@ -28,7 +28,7 @@ export interface ImageProps
 
 export interface ImageUploadProps extends Omit<ImageProps, "children" | "loading"> {
   previewUrl?: string | null;
-  onFileSelect?: (file: File) => void;
+  onFileSelect?: (file: File) => Promise<void>;
   onFileReject?: (reason: string) => void;
   accept?: string;
   maxSizeBytes?: number;

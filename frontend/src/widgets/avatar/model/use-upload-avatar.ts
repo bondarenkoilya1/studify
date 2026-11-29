@@ -6,6 +6,7 @@ export function useUploadAvatar() {
   const queryClient = useQueryClient();
 
   return useMutation({
+    meta: { inlineError: true },
     // The spec lists several image types, so send the file's real one.
     mutationFn: (file: File) =>
       uploadUserAvatar(file, {

@@ -14,6 +14,7 @@ import {
   SCOPE_LABELS,
 } from "@/entities/subject/model/constants";
 import type { Subject } from "@/shared/api";
+import { getRequestErrorMessage } from "@/shared/api/request-error-message";
 import {
   SCOPE_DOT_COLORS,
   getSubjectPresentation,
@@ -74,11 +75,14 @@ export function SubjectCard({
   const hiddenCount = lecturerGroups.length - visibleLecturers.length;
   const hasMeta = visibleLecturers.length > 0 || Boolean(examDate);
 
-  const handleThumbnailSelect = (file: File) => {
-    uploadThumbnail.mutate({
-      id: subject.id,
-      data: file,
-    });
+  const handleThumbnailSelect = async (file: File) => {
+    try {
+      await uploadThumbnail.mutateAsync({ id: subject.id, data: file });
+    } catch (error) {
+      toast.error(
+        getRequestErrorMessage(error, "Не удалось загрузить обложку."),
+      );
+    }
   };
 
   return (

@@ -456,6 +456,8 @@ For subjects, they use the event date. Use `DELETE` to turn the reminder off.
 | `GET` | `/api/subjects/{id}/tasks` | List the subject's tasks |
 | `POST` | `/api/subjects/{id}/thumbnail` | Upload a thumbnail image |
 | `POST` | `/api/subjects/{id}/file` | Attach a PDF or text file |
+| `DELETE` | `/api/subjects/{id}/files/{fileId}` | Remove one attachment from a subject |
+| `GET` | `/api/subjects/attachment-quota` | Get the account's attachment usage and limits |
 
 Deleting a subject queues its attachments and thumbnail for removal after the
 database transaction commits. Thumbnails still used by another subject are kept.
@@ -478,6 +480,7 @@ Subject response:
   "thumbnail_url": "/static/thumbnails/1d9c94a6-8f8a-45ad-a0ec-692123f8c7dd.webp",
   "files": [
     {
+      "id": 7,
       "name": "lecture-1.pdf",
       "url": "/static/files/9b1e6f2a-0c3d-4e5f-8a7b-6c5d4e3f2a1b.pdf",
       "size_bytes": "182734",
@@ -557,6 +560,12 @@ inaccessible subject returns `404`, an oversized upload returns `413`, and an
 unsupported file type returns `415`. Each account can store up to 100
 attachments totaling 500 MiB. Exceeding either quota returns `409` with
 `attachment_quota_exceeded`. Downloads require subject ownership.
+
+Use the attachment `id` from the subject's `files` to delete it. A successful
+deletion returns `204`, frees the quota, and queues the file for removal from
+disk. A missing attachment, wrong subject, or inaccessible subject returns `404`.
+The quota endpoint returns `used_files`, `used_bytes`, `max_files`, and `max_bytes`
+for all subjects owned by the authenticated user.
 
 ## Tasks
 

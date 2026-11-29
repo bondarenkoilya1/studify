@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Upload } from "lucide-react";
-import { invalidateGetSubject, useUploadSubjectFile } from "@/shared/api";
+import { invalidateSubjectAttachments } from "@/entities/subject/model/invalidation";
+import { useUploadSubjectFile } from "@/shared/api";
 import { getRequestErrorMessage } from "@/shared/api/request-error-message";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
@@ -15,7 +16,7 @@ export function UploadSubjectFile({ subjectId }: { subjectId: number }) {
   const upload = useUploadSubjectFile({
     mutation: {
       onSuccess: async () => {
-        await invalidateGetSubject(queryClient, subjectId);
+        await invalidateSubjectAttachments(queryClient, subjectId);
         toast.success("Файл добавлен");
       },
       onError: (err) =>
@@ -25,7 +26,7 @@ export function UploadSubjectFile({ subjectId }: { subjectId: number }) {
             unsupported: "Можно загрузить только PDF или TXT.",
             tooLarge: "Размер файла не должен превышать 50 МиБ.",
             conflict:
-              "Достигнут лимит вложений аккаунта. Можно хранить до 100 файлов общим объёмом до 500 МиБ.",
+              "Достигнут лимит вложений аккаунта. Удалите один из файлов и попробуйте ещё раз.",
           }),
         ),
     },

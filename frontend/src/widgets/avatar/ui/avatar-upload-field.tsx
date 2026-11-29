@@ -4,6 +4,7 @@ import { toAbsoluteUrl } from "@/shared/utils";
 import { avatarUploadSchema } from "@/widgets/avatar/model/schema";
 import { useUploadAvatar } from "@/widgets/avatar/model/use-upload-avatar";
 import { cn } from "@/shared/lib/cn";
+import { getRequestErrorMessage } from "@/shared/api/request-error-message";
 
 interface AvatarUploadFieldProps {
   email: string;
@@ -21,7 +22,7 @@ export function AvatarUploadField({
   const [error, setError] = useState<string | null>(null);
   const uploadAvatar = useUploadAvatar();
 
-  const handleFileSelect = (file: File) => {
+  const handleFileSelect = async (file: File) => {
     setError(null);
 
     const result = avatarUploadSchema.shape.avatar.safeParse(file);
@@ -30,11 +31,13 @@ export function AvatarUploadField({
       return;
     }
 
-    uploadAvatar.mutate(file, {
-      onError: (err) => {
-        setError(err.message || "Не удалось обновить аватар");
-      },
-    });
+    try {
+      await uploadAvatar.mutateAsync(file);
+    } catch (uploadError) {
+      setError(
+        getRequestErrorMessage(uploadError, "Не удалось обновить аватар."),
+      );
+    }
   };
 
   return (
@@ -55,7 +58,9 @@ export function AvatarUploadField({
 
       <div className="h-4">
         {error && (
-          <span className="text-xs font-medium text-rose-500">{error}</span>
+          <span role="alert" className="text-xs font-medium text-rose-500">
+            {error}
+          </span>
         )}
       </div>
     </div>

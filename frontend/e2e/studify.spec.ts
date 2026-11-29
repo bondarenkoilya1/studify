@@ -3,6 +3,7 @@ import {
   expect,
   test,
   type APIRequestContext,
+  type Locator,
   type Page,
   type Route,
 } from "@playwright/test";
@@ -28,6 +29,60 @@ function unavailable(route: Route) {
       : undefined,
     json: { message: "temporarily unavailable" },
   });
+}
+
+async function expectImageRestoredAfterFailure(
+  page: Page,
+  control: Locator,
+  uploadEndpoint: string,
+  storedImagePath: RegExp,
+) {
+  const savedImage = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQrGsAAAHjASC2S35aAAAAAElFTkSuQmCC",
+    "base64",
+  );
+  const replacement = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4XeQCAAPtAaIsFHaoAAAAAElFTkSuQmCC",
+    "base64",
+  );
+  const input = control.locator('input[type="file"]');
+  const image = control.locator("img");
+  await input.setInputFiles({
+    name: "saved.png",
+    mimeType: "image/png",
+    buffer: savedImage,
+  });
+  await expect(image).toHaveAttribute("src", storedImagePath);
+  await expect(input).toBeEnabled();
+  const original = await image.getAttribute("src");
+  if (!original) throw new Error("The saved image has no source URL");
+
+  let finishUpload!: () => void;
+  const uploading = new Promise<void>((resolve) => {
+    finishUpload = resolve;
+  });
+  const failAfterPreview = async (route: Route) => {
+    await uploading;
+    await unavailable(route);
+  };
+  await page.route(uploadEndpoint, failAfterPreview);
+  try {
+    await input.setInputFiles({
+      name: "replacement.png",
+      mimeType: "image/png",
+      buffer: replacement,
+    });
+    await expect(image).toHaveAttribute("src", /^blob:/);
+  } finally {
+    finishUpload();
+  }
+  await expect(image).toHaveAttribute("src", original);
+  await expect
+    .poll(() =>
+      image.evaluate((element: HTMLImageElement) => element.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await page.unroute(uploadEndpoint, failAfterPreview);
 }
 
 async function register(page: Page) {
@@ -718,6 +773,21 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
   await expect(
     page.getByRole("heading", { name: "Настройки профиля" }),
   ).toBeVisible();
+  await test.step("restore the saved avatar and cover after a failed upload", async () => {
+    await expectImageRestoredAfterFailure(
+      page,
+      page.getByRole("button", { name: `Аватар ${email}`, exact: true }),
+      "**/api/users/me/avatar",
+      /\/static\/users\//,
+    );
+    await page.goto("/subjects");
+    await expectImageRestoredAfterFailure(
+      page,
+      page.getByRole("button", { name: subjectName, exact: true }),
+      `**/api/subjects/${subjectId}/thumbnail`,
+      /\/static\/thumbnails\//,
+    );
+  });
 
   const screens = [
     ["/subjects", "Предметы"],
@@ -868,6 +938,51 @@ test("recovers a draft and retries task creation and editing on mobile", async (
     await save.click();
     await expect(edit).toBeHidden();
     await expect(task.getByText(updatedNote, { exact: true })).toBeVisible();
+  });
+
+  await test.step("delete only the confirmed attachment and refresh the quota", async () => {
+    const materials = page.getByRole("complementary", {
+      name: "Материалы курса",
+    });
+    const quota = materials.getByRole("status");
+    const upload = materials.locator('input[type="file"]');
+    const first = "Первая лекция.txt";
+    const second = "Вторая лекция.txt";
+    await expect(quota).toContainText("осталось 100 из 100 файлов");
+    await upload.setInputFiles({
+      name: first,
+      mimeType: "text/plain",
+      buffer: Buffer.from("Первая лекция\n"),
+    });
+    await expect(quota).toContainText("осталось 99 из 100 файлов");
+    await upload.setInputFiles({
+      name: second,
+      mimeType: "text/plain",
+      buffer: Buffer.from("Вторая лекция\n"),
+    });
+    await expect(quota).toContainText("осталось 98 из 100 файлов");
+
+    const firstFile = materials.getByRole("link", { name: /Первая лекция/ });
+    const downloadUrl = await firstFile.getAttribute("href");
+    if (!downloadUrl) throw new Error("The attachment has no download URL");
+    const remove = materials.getByRole("button", {
+      name: `Удалить файл «${first}»`,
+    });
+    const confirm = page.getByRole("dialog", { name: "Удалить файл?" });
+    await remove.click();
+    await expect(confirm).toContainText(first);
+    await confirm.getByRole("button", { name: "Отмена" }).click();
+    await expect(firstFile).toBeVisible();
+    await expect(quota).toContainText("осталось 98 из 100 файлов");
+
+    await remove.click();
+    await confirm.getByRole("button", { name: "Удалить", exact: true }).click();
+    await expect(firstFile).toHaveCount(0);
+    await expect(
+      materials.getByRole("link", { name: /Вторая лекция/ }),
+    ).toBeVisible();
+    await expect(quota).toContainText("осталось 99 из 100 файлов");
+    expect((await page.request.get(downloadUrl)).status()).toBe(404);
   });
 
   await page.goto("/dashboard");

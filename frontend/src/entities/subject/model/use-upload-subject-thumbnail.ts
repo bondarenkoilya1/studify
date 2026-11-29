@@ -11,15 +11,13 @@ export function useUploadSubjectThumbnail() {
 
   return useUploadSubjectThumbnailMutation({
     mutation: {
+      meta: { inlineError: true },
       onSuccess: async (_, { id }) => {
         await Promise.all([
           invalidateGetUserSubjects(queryClient),
           invalidateGetSubject(queryClient, id),
         ]);
         toast.success("Обложка предмета обновлена");
-      },
-      onError: (err) => {
-        toast.error(err.message || "Не удалось загрузить обложку");
       },
     },
   });

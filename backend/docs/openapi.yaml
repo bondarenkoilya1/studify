@@ -1134,6 +1134,54 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/subjects/{id}/files/{fileId}:
+    delete:
+      tags: [Subjects]
+      summary: Delete a subject attachment
+      description: Removes an attachment from a subject owned by the authenticated user and frees its quota.
+      operationId: deleteSubjectFile
+      security:
+        - accessCookie: []
+      parameters:
+        - $ref: '#/components/parameters/NumericId'
+        - name: fileId
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '204':
+          description: Attachment removed and queued for physical cleanup.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/subjects/attachment-quota:
+    get:
+      tags: [Subjects]
+      summary: Get attachment usage and limits for the account
+      operationId: getAttachmentQuota
+      security:
+        - accessCookie: []
+      responses:
+        '200':
+          description: Attachment usage across all subjects owned by the authenticated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AttachmentQuota'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
   /api/tasks:
     get:
       tags: [Tasks]
@@ -2134,8 +2182,12 @@ components:
 
     SubjectFile:
       type: object
-      required: [name, url, size_bytes, content_type]
+      required: [id, name, url, size_bytes, content_type]
       properties:
+        id:
+          type: integer
+          format: int64
+          description: Attachment identifier within the subject.
         name:
           type: string
           description: Original file name.
@@ -2150,6 +2202,25 @@ components:
         content_type:
           type: string
           example: application/pdf
+
+    AttachmentQuota:
+      type: object
+      required: [used_files, used_bytes, max_files, max_bytes]
+      properties:
+        used_files:
+          type: integer
+          format: int64
+        used_bytes:
+          type: integer
+          format: int64
+        max_files:
+          type: integer
+          format: int64
+          example: 100
+        max_bytes:
+          type: integer
+          format: int64
+          example: 524288000
 
     SubjectCreateRequest:
       type: object

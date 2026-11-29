@@ -1,6 +1,5 @@
 import {
   forwardRef,
-  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
@@ -58,61 +57,59 @@ export const ImageUpload = forwardRef<HTMLDivElement, ImageUploadProps>(
     const containerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const dragCounterRef = useRef(0);
+    const pendingPreviewRef = useRef<string | null>(null);
 
     useImperativeHandle(forwardedRef, () => containerRef.current as HTMLDivElement);
 
     const [isDragging, setIsDragging] = useState(false);
     const [localPreview, setLocalPreview] = useState<string | null>(null);
 
-    // Clean up local preview object URL to prevent memory leaks
     useEffect(() => {
       return () => {
-        if (localPreview) {
-          URL.revokeObjectURL(localPreview);
+        if (pendingPreviewRef.current) {
+          URL.revokeObjectURL(pendingPreviewRef.current);
+          pendingPreviewRef.current = null;
         }
       };
-    }, [localPreview]);
+    }, []);
 
-    // Clear local preview if src prop is updated externally (e.g., successful server save)
-    const [prevSrc, setPrevSrc] = useState(src);
-    if (prevSrc !== src) {
-      setPrevSrc(src);
-      if (localPreview) {
-        URL.revokeObjectURL(localPreview);
-        setLocalPreview(null);
-      }
+    function clearPreview() {
+      if (!pendingPreviewRef.current) return;
+      URL.revokeObjectURL(pendingPreviewRef.current);
+      pendingPreviewRef.current = null;
+      setLocalPreview(null);
     }
 
     const effectiveSrc = previewUrl ?? localPreview ?? src;
 
-    const handleFileValidationAndSelect = useCallback(
-      (file: File) => {
-        if (!isFileAccepted(file, accept)) {
-          onFileReject?.("Неподдерживаемый формат файла");
-          return;
-        }
+    async function handleFileValidationAndSelect(file: File) {
+      if (!onFileSelect || pendingPreviewRef.current) return;
+      if (!isFileAccepted(file, accept)) {
+        onFileReject?.("Неподдерживаемый формат файла");
+        return;
+      }
 
-        if (maxSizeBytes && file.size > maxSizeBytes) {
-          onFileReject?.("Размер файла превышает допустимый лимит");
-          return;
-        }
+      if (maxSizeBytes && file.size > maxSizeBytes) {
+        onFileReject?.("Размер файла превышает допустимый лимит");
+        return;
+      }
 
-        // Generate instant local preview URL
-        if (localPreview) {
-          URL.revokeObjectURL(localPreview);
-        }
-        const newPreview = URL.createObjectURL(file);
-        setLocalPreview(newPreview);
-
-        onFileSelect?.(file);
-      },
-      [accept, maxSizeBytes, localPreview, onFileSelect, onFileReject],
-    );
+      const selectedPreview = URL.createObjectURL(file);
+      pendingPreviewRef.current = selectedPreview;
+      setLocalPreview(selectedPreview);
+      try {
+        await onFileSelect(file);
+      } catch {
+        onFileReject?.("Не удалось загрузить изображение.");
+      } finally {
+        if (pendingPreviewRef.current === selectedPreview) clearPreview();
+      }
+    }
 
     const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (file) {
-        handleFileValidationAndSelect(file);
+        void handleFileValidationAndSelect(file);
       }
       e.target.value = "";
     };
@@ -135,10 +132,7 @@ export const ImageUpload = forwardRef<HTMLDivElement, ImageUploadProps>(
 
     const handleClear = (e: MouseEvent<HTMLButtonElement>) => {
       e.stopPropagation();
-      if (localPreview) {
-        URL.revokeObjectURL(localPreview);
-        setLocalPreview(null);
-      }
+      clearPreview();
       onClear?.();
     };
 
@@ -185,7 +179,7 @@ export const ImageUpload = forwardRef<HTMLDivElement, ImageUploadProps>(
 
       const file = e.dataTransfer.files?.[0];
       if (file) {
-        handleFileValidationAndSelect(file);
+        void handleFileValidationAndSelect(file);
       }
     };
 
@@ -202,7 +196,7 @@ export const ImageUpload = forwardRef<HTMLDivElement, ImageUploadProps>(
     return (
       <div
         ref={containerRef}
-        role={isInteractive ? "button" : undefined}
+        role={readOnly ? undefined : "button"}
         tabIndex={isInteractive && !loading ? 0 : undefined}
         aria-label={alt}
         aria-disabled={disabled || loading}

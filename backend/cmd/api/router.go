@@ -128,6 +128,7 @@ func registerSubjectRoutes(r chi.Router, h *subject.Handler, t *task.Handler) {
 		r.Get("/", h.GetUserSubjects)
 		r.With(middlewares.RequireJSON).Post("/", h.AddSubject)
 		r.Delete("/", h.DeleteUserSubjects)
+		r.Get("/attachment-quota", h.GetAttachmentQuota)
 
 		r.Route("/{id}", func(r chi.Router) {
 			r.Get("/", h.GetSubject)
@@ -137,6 +138,7 @@ func registerSubjectRoutes(r chi.Router, h *subject.Handler, t *task.Handler) {
 
 			r.Post("/thumbnail", h.UploadThumbnail)
 			r.Post("/file", h.UploadFile)
+			r.Delete("/files/{fileId}", h.DeleteFile)
 
 			// Tasks
 			r.Get("/tasks", t.GetSubjectTasks)

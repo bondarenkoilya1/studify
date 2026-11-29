@@ -19,6 +19,7 @@
  * OpenAPI spec version: 1.0.0
  */
 
+export * from "./attachmentQuota";
 export * from "./authSession";
 export * from "./avatarUploadResponse";
 export * from "./badRequestResponse";
