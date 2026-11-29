@@ -25,13 +25,18 @@ async function register(page: Page) {
   return email;
 }
 
-async function signIn(page: Page, email: string) {
+async function signIn(page: Page, email: string, loginPassword = password) {
   await page.getByLabel("Эл. почта", { exact: true }).fill(email);
-  await page.getByLabel("Пароль", { exact: true }).fill(password);
+  await page.getByLabel("Пароль", { exact: true }).fill(loginPassword);
   await page.getByRole("button", { name: "Войти", exact: true }).click();
 }
 
-async function confirmationLink(request: APIRequestContext, email: string) {
+async function emailLink(
+  request: APIRequestContext,
+  email: string,
+  path: "confirm" | "reset-password",
+) {
+  const linkPattern = new RegExp(`https?://[^\\s<]+/${path}\\?token=[\\w-]+`);
   let link: string | undefined;
   await expect
     .poll(
@@ -48,17 +53,21 @@ async function confirmationLink(request: APIRequestContext, email: string) {
         );
         if (!emailResponse.ok()) return false;
         const { Text }: { Text: string } = await emailResponse.json();
-        link = Text.match(/https?:\/\/[^\s<]+\/confirm\?token=[\w-]+/)?.[0];
+        link = Text.match(linkPattern)?.[0];
         return Boolean(link);
       },
       {
-        message: "Mailpit received a confirmation link for the test account",
+        message: `Mailpit received a ${path} link for the test account`,
         timeout: 15_000,
       },
     )
     .toBe(true);
-  if (!link) throw new Error("Confirmation link missing from Mailpit message");
+  if (!link) throw new Error(`${path} link missing from Mailpit message`);
   return link;
+}
+
+function confirmationLink(request: APIRequestContext, email: string) {
+  return emailLink(request, email, "confirm");
 }
 
 function currentAuthenticatorCode(secret: string) {
@@ -88,7 +97,7 @@ function currentAuthenticatorCode(secret: string) {
   ).padStart(6, "0");
 }
 
-test("registers, then confirms the email after signing in from the link", async ({
+test("confirms an email from a guest tab and resets the password from a signed-in tab", async ({
   page,
   browser,
   request,
@@ -111,6 +120,63 @@ test("registers, then confirms the email after signing in from the link", async 
     expect(await session.json()).toMatchObject({
       user: { email, is_email_verified: true },
     });
+
+    const resetRequest = await request.post(
+      `${apiUrl}/api/auth/reset-password/request`,
+      { data: { email } },
+    );
+    expect(resetRequest.ok()).toBe(true);
+    const resetLink = await emailLink(request, email, "reset-password");
+    const verifyEndpoint = "**/api/auth/reset-password/verify";
+    await page.route(verifyEndpoint, (route) => route.abort());
+
+    await page.goto(resetLink);
+    await expect(page).toHaveURL(/\/reset-password\/?$/);
+    await expect(
+      page.getByText("Не удалось связаться с сервером.", {
+        exact: false,
+      }),
+    ).toBeVisible();
+
+    const retry = page.getByRole("button", { name: "Повторить" });
+    await page.unroute(verifyEndpoint);
+    await page.route(verifyEndpoint, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, status: 503 });
+    });
+    await retry.click();
+    await expect(
+      page.getByText("Что-то пошло не так. Попробуйте ещё раз."),
+    ).toBeVisible();
+    await page.unroute(verifyEndpoint);
+    await retry.click();
+
+    const newPassword = "StudifyUpdatedPassword123";
+    await page.getByLabel("Новый пароль", { exact: true }).fill(newPassword);
+    await page
+      .getByLabel("Повторите пароль", { exact: true })
+      .fill(newPassword);
+    await page.getByRole("button", { name: "Сменить пароль" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Пароль изменён" }),
+    ).toBeVisible();
+
+    const revokedSession = await guest.request.get(
+      `${apiUrl}/api/auth/session`,
+    );
+    expect(await revokedSession.json()).toMatchObject({ authenticated: false });
+    await guest.goto(resetLink);
+    await expect(
+      guest.getByRole("heading", { name: "Ссылка недействительна" }),
+    ).toBeVisible();
+    await expect(guest.getByRole("button", { name: "Повторить" })).toHaveCount(
+      0,
+    );
+
+    await page.getByRole("link", { name: "Войти в аккаунт" }).click();
+    await expect(page).toHaveURL(/\/login\/?$/);
+    await signIn(page, email, newPassword);
+    await expect(page).toHaveURL(/\/subjects\/?$/);
   } finally {
     await guest.close();
   }

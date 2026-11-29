@@ -8,7 +8,22 @@ import {
 import { ApiError, resetPassword } from "@/shared/api";
 import { getRequestErrorMessage } from "@/shared/api/request-error-message";
 
-export function useResetPassword(token: string, onSuccess?: () => void) {
+export function isInvalidResetPasswordTokenError(error: unknown) {
+  return (
+    error instanceof ApiError && error.code === "invalid_password_reset_token"
+  );
+}
+
+export function useResetPassword(
+  token: string,
+  {
+    onSuccess,
+    onInvalidToken,
+  }: {
+    onSuccess: () => void;
+    onInvalidToken: () => void;
+  },
+) {
   const form = useForm<ResetPasswordFormValues>({
     resolver: zodResolver(resetPasswordSchema),
     defaultValues: {
@@ -21,15 +36,15 @@ export function useResetPassword(token: string, onSuccess?: () => void) {
   const submit = form.handleSubmit(async (values) => {
     try {
       await resetPassword({ ...values, password_reset_token: token });
-      onSuccess?.();
     } catch (error) {
-      const fallback = "Не удалось сменить пароль";
-      toast.error(
-        error instanceof ApiError
-          ? getRequestErrorMessage(error, fallback)
-          : fallback,
-      );
+      if (isInvalidResetPasswordTokenError(error)) {
+        onInvalidToken();
+        return;
+      }
+      toast.error(getRequestErrorMessage(error, "Не удалось сменить пароль"));
+      return;
     }
+    onSuccess();
   });
 
   return {

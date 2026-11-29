@@ -1,95 +1,129 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { z } from "zod";
 
+import { currentUserQuery } from "@/entities/user";
+import {
+  isInvalidResetPasswordTokenError,
+  useResetPassword,
+} from "@/features/auth/login-by-email/model/reset-password/use-reset-password";
 import { verifyResetPasswordToken } from "@/shared/api";
 import { FormError, FormField } from "@/shared/ui/form-field";
 import { Input } from "@/shared/ui/input";
 import { Button } from "@/shared/ui/button";
-import { useResetPassword } from "@/features/auth/login-by-email/model/reset-password/use-reset-password";
+import { RequestError } from "@/shared/ui/page-state";
 
 const resetPasswordSearchSchema = z.object({
   token: z.string().optional(),
 });
 
-export const Route = createFileRoute("/_guest/reset-password")({
+export const Route = createFileRoute("/reset-password")({
   validateSearch: resetPasswordSearchSchema,
   component: ResetPasswordPage,
 });
 
 function ResetPasswordPage() {
   const navigate = useNavigate();
-  const search = Route.useSearch();
+  const { token: linkToken } = Route.useSearch();
+  const [savedToken, setSavedToken] = useState(linkToken);
+  const token = linkToken ?? savedToken;
 
-  // Сохраняем токен во внутреннее состояние
-  const [token, _] = useState<string | null>(() => search.token ?? null);
-  const [isSuccess, setIsSuccess] = useState(false);
-
-  // Мгновенная очистка URL от токена при входе (согласно гайду)
   useEffect(() => {
-    if (search.token) {
-      navigate({
+    if (linkToken !== undefined) {
+      setSavedToken(linkToken);
+      void navigate({
         to: "/reset-password",
         search: {},
         replace: true,
       });
     }
-  }, [search.token, navigate]);
+  }, [linkToken, navigate]);
 
   const verification = useQuery({
     queryKey: ["reset-password-token", token],
-    queryFn: async () => {
-      await verifyResetPasswordToken({
-        password_reset_token: token!,
-      });
-      return true;
-    },
-    enabled: Boolean(token),
+    queryFn: token
+      ? async ({ signal }) => {
+          await verifyResetPasswordToken(
+            { password_reset_token: token },
+            { signal },
+          );
+          return true;
+        }
+      : skipToken,
+    networkMode: "always",
     retry: false,
+    refetchOnWindowFocus: false,
     staleTime: Infinity,
+    gcTime: 0,
   });
 
-  const isValidating = Boolean(token) && verification.isPending;
-  const isValid = verification.isSuccess;
+  if (!token || isInvalidResetPasswordTokenError(verification.error)) {
+    return <InvalidResetLink />;
+  }
 
+  if (verification.isPending || verification.isFetching) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <p className="text-muted-foreground" role="status">
+          Проверка ссылки...
+        </p>
+      </div>
+    );
+  }
+
+  if (verification.isError) {
+    return (
+      <RequestError
+        error={verification.error}
+        onRetry={() => void verification.refetch()}
+      />
+    );
+  }
+
+  return <ResetPasswordForm key={token} token={token} />;
+}
+
+function InvalidResetLink() {
+  return (
+    <div className="flex min-h-screen items-center justify-center p-4">
+      <div className="form-surface max-w-md w-full text-center space-y-4">
+        <XCircle className="mx-auto h-12 w-12 text-destructive" />
+        <h1 className="text-xl font-semibold">Ссылка недействительна</h1>
+        <p className="text-sm text-muted-foreground">
+          Запросите новую ссылку, чтобы сменить пароль.
+        </p>
+        <Link
+          to="/login"
+          className="inline-block text-studify-primary hover:underline"
+        >
+          Вернуться ко входу
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function ResetPasswordForm({ token }: { token: string }) {
+  const [result, setResult] = useState<"success" | "invalid" | null>(null);
+  const queryClient = useQueryClient();
   const {
     register,
     formState: { errors },
     submit,
     isSubmitting,
-  } = useResetPassword(token ?? "", () => setIsSuccess(true));
+  } = useResetPassword(token, {
+    onSuccess: () => {
+      setResult("success");
+      void queryClient.invalidateQueries(currentUserQuery);
+    },
+    onInvalidToken: () => setResult("invalid"),
+  });
 
-  if (isValidating) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <p className="text-muted-foreground">Проверка ссылки...</p>
-      </div>
-    );
-  }
+  if (result === "invalid") return <InvalidResetLink />;
 
-  if (!isValid || !token) {
-    return (
-      <div className="flex min-h-screen items-center justify-center p-4">
-        <div className="form-surface max-w-md w-full text-center space-y-4">
-          <XCircle className="mx-auto h-12 w-12 text-destructive" />
-          <h1 className="text-xl font-semibold">Ссылка недействительна</h1>
-          <p className="text-sm text-muted-foreground">
-            Срок действия ссылки истёк или она уже была использована.
-          </p>
-          <Link
-            to="/login"
-            className="inline-block text-studify-primary hover:underline"
-          >
-            Вернуться ко входу
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  if (isSuccess) {
+  if (result === "success") {
     return (
       <div className="flex min-h-screen items-center justify-center p-4">
         <div className="form-surface max-w-md w-full text-center space-y-4">
@@ -100,6 +134,7 @@ function ResetPasswordPage() {
           </p>
           <Link
             to="/login"
+            reloadDocument
             className="inline-block text-studify-primary hover:underline"
           >
             Войти в аккаунт

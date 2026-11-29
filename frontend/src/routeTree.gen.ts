@@ -13,9 +13,9 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as GuestRouteImport } from './routes/_guest'
 import { Route as ProtectedRouteImport } from './routes/_protected'
 import { Route as ConfirmRouteImport } from './routes/confirm'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as GuestLoginRouteImport } from './routes/_guest/login'
 import { Route as GuestRegisterRouteImport } from './routes/_guest/register'
-import { Route as GuestResetPasswordRouteImport } from './routes/_guest/reset-password'
 import { Route as ProtectedCalendarRouteImport } from './routes/_protected/calendar'
 import { Route as ProtectedDashboardRouteImport } from './routes/_protected/dashboard'
 import { Route as ProtectedSearchRouteImport } from './routes/_protected/search'
@@ -47,6 +47,11 @@ const ConfirmRoute = ConfirmRouteImport.update({
   path: '/confirm',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GuestLoginRoute = GuestLoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -55,11 +60,6 @@ const GuestLoginRoute = GuestLoginRouteImport.update({
 const GuestRegisterRoute = GuestRegisterRouteImport.update({
   id: '/register',
   path: '/register',
-  getParentRoute: () => GuestRoute,
-} as any)
-const GuestResetPasswordRoute = GuestResetPasswordRouteImport.update({
-  id: '/reset-password',
-  path: '/reset-password',
   getParentRoute: () => GuestRoute,
 } as any)
 const ProtectedCalendarRoute = ProtectedCalendarRouteImport.update({
@@ -129,9 +129,9 @@ const ProtectedSubjectsIdRoute = ProtectedSubjectsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/confirm': typeof ConfirmRouteWithChildren
+  '/reset-password': typeof ResetPasswordRoute
   '/login': typeof GuestLoginRoute
   '/register': typeof GuestRegisterRoute
-  '/reset-password': typeof GuestResetPasswordRoute
   '/calendar': typeof ProtectedCalendarRoute
   '/dashboard': typeof ProtectedDashboardRoute
   '/search': typeof ProtectedSearchRoute
@@ -148,9 +148,9 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/confirm': typeof ConfirmRouteWithChildren
+  '/reset-password': typeof ResetPasswordRoute
   '/login': typeof GuestLoginRoute
   '/register': typeof GuestRegisterRoute
-  '/reset-password': typeof GuestResetPasswordRoute
   '/calendar': typeof ProtectedCalendarRoute
   '/dashboard': typeof ProtectedDashboardRoute
   '/search': typeof ProtectedSearchRoute
@@ -169,9 +169,9 @@ export interface FileRoutesById {
   '/_guest': typeof GuestRouteWithChildren
   '/_protected': typeof ProtectedRouteWithChildren
   '/confirm': typeof ConfirmRouteWithChildren
+  '/reset-password': typeof ResetPasswordRoute
   '/_guest/login': typeof GuestLoginRoute
   '/_guest/register': typeof GuestRegisterRoute
-  '/_guest/reset-password': typeof GuestResetPasswordRoute
   '/_protected/calendar': typeof ProtectedCalendarRoute
   '/_protected/dashboard': typeof ProtectedDashboardRoute
   '/_protected/search': typeof ProtectedSearchRoute
@@ -190,9 +190,9 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/confirm'
+    | '/reset-password'
     | '/login'
     | '/register'
-    | '/reset-password'
     | '/calendar'
     | '/dashboard'
     | '/search'
@@ -209,9 +209,9 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/confirm'
+    | '/reset-password'
     | '/login'
     | '/register'
-    | '/reset-password'
     | '/calendar'
     | '/dashboard'
     | '/search'
@@ -229,9 +229,9 @@ export interface FileRouteTypes {
     | '/_guest'
     | '/_protected'
     | '/confirm'
+    | '/reset-password'
     | '/_guest/login'
     | '/_guest/register'
-    | '/_guest/reset-password'
     | '/_protected/calendar'
     | '/_protected/dashboard'
     | '/_protected/search'
@@ -251,6 +251,7 @@ export interface RootRouteChildren {
   GuestRoute: typeof GuestRouteWithChildren
   ProtectedRoute: typeof ProtectedRouteWithChildren
   ConfirmRoute: typeof ConfirmRouteWithChildren
+  ResetPasswordRoute: typeof ResetPasswordRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -283,6 +284,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConfirmRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_guest/login': {
       id: '/_guest/login'
       path: '/login'
@@ -295,13 +303,6 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof GuestRegisterRouteImport
-      parentRoute: typeof GuestRoute
-    }
-    '/_guest/reset-password': {
-      id: '/_guest/reset-password'
-      path: '/reset-password'
-      fullPath: '/reset-password'
-      preLoaderRoute: typeof GuestResetPasswordRouteImport
       parentRoute: typeof GuestRoute
     }
     '/_protected/calendar': {
@@ -394,13 +395,11 @@ declare module '@tanstack/react-router' {
 interface GuestRouteChildren {
   GuestLoginRoute: typeof GuestLoginRoute
   GuestRegisterRoute: typeof GuestRegisterRoute
-  GuestResetPasswordRoute: typeof GuestResetPasswordRoute
 }
 
 const GuestRouteChildren: GuestRouteChildren = {
   GuestLoginRoute: GuestLoginRoute,
   GuestRegisterRoute: GuestRegisterRoute,
-  GuestResetPasswordRoute: GuestResetPasswordRoute,
 }
 
 const GuestRouteWithChildren = GuestRoute._addFileChildren(GuestRouteChildren)
@@ -462,6 +461,7 @@ const rootRouteChildren: RootRouteChildren = {
   GuestRoute: GuestRouteWithChildren,
   ProtectedRoute: ProtectedRouteWithChildren,
   ConfirmRoute: ConfirmRouteWithChildren,
+  ResetPasswordRoute: ResetPasswordRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
