@@ -22,6 +22,7 @@ import { Route as ProtectedSearchRouteImport } from './routes/_protected/search'
 import { Route as ProtectedSettingsRouteImport } from './routes/_protected/settings'
 import { Route as ProtectedShareRouteImport } from './routes/_protected/share'
 import { Route as ConfirmTokenRouteImport } from './routes/confirm/$token'
+import { Route as ProtectedSettingsIndexRouteImport } from './routes/_protected/settings/index'
 import { Route as ProtectedSettingsProfileRouteImport } from './routes/_protected/settings/profile'
 import { Route as ProtectedSettingsSecurityRouteImport } from './routes/_protected/settings/security'
 import { Route as ProtectedSettingsSessionsRouteImport } from './routes/_protected/settings/sessions'
@@ -91,6 +92,11 @@ const ConfirmTokenRoute = ConfirmTokenRouteImport.update({
   path: '/$token',
   getParentRoute: () => ConfirmRoute,
 } as any)
+const ProtectedSettingsIndexRoute = ProtectedSettingsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ProtectedSettingsRoute,
+} as any)
 const ProtectedSettingsProfileRoute =
   ProtectedSettingsProfileRouteImport.update({
     id: '/profile',
@@ -136,6 +142,7 @@ export interface FileRoutesByFullPath {
   '/settings/security': typeof ProtectedSettingsSecurityRoute
   '/settings/sessions': typeof ProtectedSettingsSessionsRoute
   '/subjects/$id': typeof ProtectedSubjectsIdRoute
+  '/settings/': typeof ProtectedSettingsIndexRoute
   '/subjects/': typeof ProtectedSubjectsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -147,13 +154,13 @@ export interface FileRoutesByTo {
   '/calendar': typeof ProtectedCalendarRoute
   '/dashboard': typeof ProtectedDashboardRoute
   '/search': typeof ProtectedSearchRoute
-  '/settings': typeof ProtectedSettingsRouteWithChildren
   '/share': typeof ProtectedShareRoute
   '/confirm/$token': typeof ConfirmTokenRoute
   '/settings/profile': typeof ProtectedSettingsProfileRoute
   '/settings/security': typeof ProtectedSettingsSecurityRoute
   '/settings/sessions': typeof ProtectedSettingsSessionsRoute
   '/subjects/$id': typeof ProtectedSubjectsIdRoute
+  '/settings': typeof ProtectedSettingsIndexRoute
   '/subjects': typeof ProtectedSubjectsIndexRoute
 }
 export interface FileRoutesById {
@@ -175,6 +182,7 @@ export interface FileRoutesById {
   '/_protected/settings/security': typeof ProtectedSettingsSecurityRoute
   '/_protected/settings/sessions': typeof ProtectedSettingsSessionsRoute
   '/_protected/subjects/$id': typeof ProtectedSubjectsIdRoute
+  '/_protected/settings/': typeof ProtectedSettingsIndexRoute
   '/_protected/subjects/': typeof ProtectedSubjectsIndexRoute
 }
 export interface FileRouteTypes {
@@ -195,6 +203,7 @@ export interface FileRouteTypes {
     | '/settings/security'
     | '/settings/sessions'
     | '/subjects/$id'
+    | '/settings/'
     | '/subjects/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -206,13 +215,13 @@ export interface FileRouteTypes {
     | '/calendar'
     | '/dashboard'
     | '/search'
-    | '/settings'
     | '/share'
     | '/confirm/$token'
     | '/settings/profile'
     | '/settings/security'
     | '/settings/sessions'
     | '/subjects/$id'
+    | '/settings'
     | '/subjects'
   id:
     | '__root__'
@@ -233,6 +242,7 @@ export interface FileRouteTypes {
     | '/_protected/settings/security'
     | '/_protected/settings/sessions'
     | '/_protected/subjects/$id'
+    | '/_protected/settings/'
     | '/_protected/subjects/'
   fileRoutesById: FileRoutesById
 }
@@ -336,6 +346,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConfirmTokenRouteImport
       parentRoute: typeof ConfirmRoute
     }
+    '/_protected/settings/': {
+      id: '/_protected/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof ProtectedSettingsIndexRouteImport
+      parentRoute: typeof ProtectedSettingsRoute
+    }
     '/_protected/settings/profile': {
       id: '/_protected/settings/profile'
       path: '/profile'
@@ -392,12 +409,14 @@ interface ProtectedSettingsRouteChildren {
   ProtectedSettingsProfileRoute: typeof ProtectedSettingsProfileRoute
   ProtectedSettingsSecurityRoute: typeof ProtectedSettingsSecurityRoute
   ProtectedSettingsSessionsRoute: typeof ProtectedSettingsSessionsRoute
+  ProtectedSettingsIndexRoute: typeof ProtectedSettingsIndexRoute
 }
 
 const ProtectedSettingsRouteChildren: ProtectedSettingsRouteChildren = {
   ProtectedSettingsProfileRoute: ProtectedSettingsProfileRoute,
   ProtectedSettingsSecurityRoute: ProtectedSettingsSecurityRoute,
   ProtectedSettingsSessionsRoute: ProtectedSettingsSessionsRoute,
+  ProtectedSettingsIndexRoute: ProtectedSettingsIndexRoute,
 }
 
 const ProtectedSettingsRouteWithChildren =

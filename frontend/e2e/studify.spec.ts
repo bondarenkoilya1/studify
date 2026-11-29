@@ -540,6 +540,12 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
   await page.keyboard.press("Escape");
   await expect(profile).toBeFocused();
 
+  await page.goto("/settings");
+  await expect(page).toHaveURL(/\/settings\/profile\/?$/);
+  await expect(
+    page.getByRole("heading", { name: "Настройки профиля" }),
+  ).toBeVisible();
+
   const screens = [
     ["/subjects", "Предметы"],
     [`/subjects/${subjectId}`, subjectName],
