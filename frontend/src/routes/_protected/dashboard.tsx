@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useTransition } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, useTransition } from "react";
 import {
   getGetStudyPlanQueryOptions,
+  invalidateGetStudyPlan,
   useGetStudyPlanSuspense,
 } from "@/shared/api";
 import { Button } from "@/shared/ui/button";
@@ -22,6 +24,7 @@ export const Route = createFileRoute("/_protected/dashboard")({
 });
 
 function DashboardPage() {
+  const queryClient = useQueryClient();
   const [offset, setOffset] = useState(0);
   const [paging, startPaging] = useTransition();
   const { data } = useGetStudyPlanSuspense({
@@ -31,7 +34,42 @@ function DashboardPage() {
   const subjectNames = new Map(
     data.subjects.map((subject) => [subject.id, subject.name]),
   );
-  const plan = getStudyPlan(data.tasks, new Date(data.as_of));
+  const asOf = new Date(data.as_of);
+  const snapshotDay = asOf.toDateString();
+  const plan = getStudyPlan(data.tasks, asOf);
+
+  useEffect(() => {
+    let checkedDay = snapshotDay;
+    let midnightTimer: number | undefined;
+
+    function syncDay() {
+      window.clearTimeout(midnightTimer);
+      const now = new Date();
+      const today = now.toDateString();
+      if (today !== checkedDay) {
+        checkedDay = today;
+        void invalidateGetStudyPlan(queryClient);
+      }
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+      );
+      midnightTimer = window.setTimeout(
+        syncDay,
+        nextMidnight.getTime() - now.getTime(),
+      );
+    }
+
+    syncDay();
+    window.addEventListener("focus", syncDay);
+    document.addEventListener("visibilitychange", syncDay);
+    return () => {
+      window.clearTimeout(midnightTimer);
+      window.removeEventListener("focus", syncDay);
+      document.removeEventListener("visibilitychange", syncDay);
+    };
+  }, [queryClient, snapshotDay]);
 
   function changePage(next: number) {
     startPaging(() => setOffset(next));

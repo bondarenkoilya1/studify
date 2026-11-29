@@ -1,9 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { BookOpen, CheckSquare, ChevronRight, Search } from "lucide-react";
+import { z } from "zod";
 import { STATUS_CONFIG } from "@/entities/task/model/presentation";
 import {
-  type GetStudySearchParams,
+  GetStudySearchDue,
+  GetStudySearchKind,
+  GetStudySearchSort,
+  TaskStatus,
   type StudySearchResult,
   useGetStudySearch,
   useGetUserSubjects,
@@ -17,59 +21,82 @@ const pageSize = 25;
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const selectClass = "form-control min-h-11 w-full";
 
+const searchKind = z.enum(["all", ...Object.values(GetStudySearchKind)]);
+const searchSchema = z.object({
+  q: z
+    .union([z.string(), z.number(), z.boolean(), z.null()])
+    .transform((value) => {
+      const text = String(value).replaceAll("\0", "").trim();
+      return Array.from(text).slice(0, 100).join("") || undefined;
+    })
+    .optional()
+    .catch(undefined),
+  kind: searchKind.optional().catch(undefined),
+  subject: z.int().positive().optional().catch(undefined),
+  status: z.enum(TaskStatus).optional().catch(undefined),
+  due: z.enum(GetStudySearchDue).optional().catch(undefined),
+  sort: z.enum(GetStudySearchSort).optional().catch(undefined),
+  page: z
+    .int()
+    .min(1)
+    .max(Math.floor(Number.MAX_SAFE_INTEGER / pageSize))
+    .optional()
+    .catch(undefined),
+});
+
+type SearchParams = z.infer<typeof searchSchema>;
+
+function withDefaultKind(search: SearchParams) {
+  // Links from a subject used to specify only its ID and search for tasks.
+  return { ...search, kind: search.kind ?? (search.subject ? "task" : "all") };
+}
+
 export const Route = createFileRoute("/_protected/search")({
-  validateSearch: (search: Record<string, unknown>): { subject?: number } => {
-    return typeof search.subject === "number" &&
-      Number.isSafeInteger(search.subject) &&
-      search.subject > 0
-      ? { subject: search.subject }
-      : {};
-  },
+  validateSearch: (search) => searchSchema.parse(search),
   component: SearchRoute,
 });
 
 function SearchRoute() {
-  const { subject } = Route.useSearch();
-  return <StudySearch key={subject ?? 0} initialSubject={subject} />;
-}
+  const applied = Route.useSearch({ structuralSharing: true });
+  const navigate = Route.useNavigate();
+  const [previousSearch, setPreviousSearch] = useState(applied);
+  const [draft, setDraft] = useState(() => withDefaultKind(applied));
+  if (previousSearch !== applied) {
+    setPreviousSearch(applied);
+    setDraft(withDefaultKind(applied));
+  }
 
-function StudySearch({ initialSubject }: { initialSubject?: number }) {
-  const initialKind = initialSubject ? "task" : "";
-  const [kind, setKind] = useState<GetStudySearchParams["kind"] | "">(
-    initialKind,
-  );
-  const [filters, setFilters] = useState<GetStudySearchParams>({
-    kind: initialKind || undefined,
-    subject_id: initialSubject,
-    time_zone: timeZone,
-  });
-  const [subjectFilter, setSubjectFilter] = useState(
-    initialSubject ? String(initialSubject) : "",
-  );
-  const [offset, setOffset] = useState(0);
+  const page = applied.page ?? 1;
+  const appliedKind = withDefaultKind(applied).kind;
   const subjects = useGetUserSubjects();
-  const search = useGetStudySearch({ ...filters, offset });
+  const search = useGetStudySearch({
+    q: applied.q,
+    kind: appliedKind === "all" ? undefined : appliedKind,
+    subject_id: applied.subject,
+    status: appliedKind === "subject" ? undefined : applied.status,
+    due: appliedKind === "subject" ? undefined : applied.due,
+    sort: applied.sort,
+    time_zone: timeZone,
+    offset: (page - 1) * pageSize,
+  });
 
-  function apply(form: HTMLFormElement) {
-    const data = new FormData(form);
-    const subject = Number(data.get("subject"));
-    setFilters({
-      q: String(data.get("q") ?? "").trim() || undefined,
-      kind: kind || undefined,
-      subject_id: subject > 0 ? subject : undefined,
-      status:
-        kind !== "subject"
-          ? ((data.get("status") ||
-              undefined) as GetStudySearchParams["status"])
-          : undefined,
-      due:
-        kind !== "subject"
-          ? ((data.get("due") || undefined) as GetStudySearchParams["due"])
-          : undefined,
-      sort: data.get("sort") as GetStudySearchParams["sort"],
-      time_zone: timeZone,
+  function apply() {
+    const next = searchSchema.parse({
+      ...draft,
+      kind: draft.kind === "all" && !draft.subject ? undefined : draft.kind,
+      status: draft.kind === "subject" ? undefined : draft.status,
+      due: draft.kind === "subject" ? undefined : draft.due,
+      sort: draft.sort === "recent" ? undefined : draft.sort,
+      page: undefined,
     });
-    setOffset(0);
+    setDraft(withDefaultKind(next));
+    void navigate({ search: next });
+  }
+
+  function changePage(next: number) {
+    void navigate({
+      search: { ...applied, page: next === 1 ? undefined : next },
+    });
   }
 
   return (
@@ -79,7 +106,7 @@ function StudySearch({ initialSubject }: { initialSubject?: number }) {
         className="space-y-4 rounded-2xl border bg-card p-4 sm:p-5"
         onSubmit={(event) => {
           event.preventDefault();
-          apply(event.currentTarget);
+          apply();
         }}
       >
         <FormField htmlFor="study-search-text" label="Название или описание">
@@ -88,6 +115,8 @@ function StudySearch({ initialSubject }: { initialSubject?: number }) {
             name="q"
             type="search"
             maxLength={100}
+            value={draft.q ?? ""}
+            onChange={(event) => setDraft({ ...draft, q: event.target.value })}
             controlSize="large"
             placeholder="Например, лабораторная"
           />
@@ -98,10 +127,15 @@ function StudySearch({ initialSubject }: { initialSubject?: number }) {
             <select
               id="study-search-kind"
               className={selectClass}
-              value={kind}
-              onChange={(event) => setKind(event.target.value as typeof kind)}
+              value={draft.kind}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  kind: searchKind.parse(event.target.value),
+                })
+              }
             >
-              <option value="">Предметы и задачи</option>
+              <option value="all">Предметы и задачи</option>
               <option value="task">Задачи</option>
               <option value="subject">Предметы</option>
             </select>
@@ -111,15 +145,20 @@ function StudySearch({ initialSubject }: { initialSubject?: number }) {
               id="study-search-subject"
               name="subject"
               className={selectClass}
-              value={subjectFilter}
-              onChange={(event) => setSubjectFilter(event.target.value)}
+              value={draft.subject ?? ""}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  subject: Number(event.target.value) || undefined,
+                })
+              }
               disabled={subjects.isPending}
             >
               <option value="">Все предметы</option>
-              {subjectFilter &&
-                !subjects.data?.some(
-                  ({ id }) => String(id) === subjectFilter,
-                ) && <option value={subjectFilter}>Выбранный предмет</option>}
+              {draft.subject &&
+                !subjects.data?.some(({ id }) => id === draft.subject) && (
+                  <option value={draft.subject}>Выбранный предмет</option>
+                )}
               {subjects.data?.map((subject) => (
                 <option key={subject.id} value={subject.id}>
                   {subject.name}
@@ -132,7 +171,13 @@ function StudySearch({ initialSubject }: { initialSubject?: number }) {
               id="study-search-sort"
               name="sort"
               className={selectClass}
-              defaultValue="recent"
+              value={draft.sort ?? "recent"}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  sort: searchSchema.shape.sort.parse(event.target.value),
+                })
+              }
             >
               <option value="recent">Сначала новые</option>
               <option value="due">По сроку сдачи</option>
@@ -141,13 +186,22 @@ function StudySearch({ initialSubject }: { initialSubject?: number }) {
               <option value="status">По статусу задачи</option>
             </select>
           </FormField>
-          {kind !== "subject" && (
+          {draft.kind !== "subject" && (
             <>
               <FormField htmlFor="study-search-status" label="Статус задачи">
                 <select
                   id="study-search-status"
                   name="status"
                   className={selectClass}
+                  value={draft.status ?? ""}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      status: searchSchema.shape.status.parse(
+                        event.target.value,
+                      ),
+                    })
+                  }
                 >
                   <option value="">Все статусы</option>
                   {Object.entries(STATUS_CONFIG).map(([name, status]) => (
@@ -162,6 +216,13 @@ function StudySearch({ initialSubject }: { initialSubject?: number }) {
                   id="study-search-date"
                   name="due"
                   className={selectClass}
+                  value={draft.due ?? ""}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      due: searchSchema.shape.due.parse(event.target.value),
+                    })
+                  }
                 >
                   <option value="">Все сроки</option>
                   <option value="today">Сегодня</option>
@@ -179,17 +240,11 @@ function StudySearch({ initialSubject }: { initialSubject?: number }) {
             <Search aria-hidden="true" /> Найти
           </Button>
           <Button
-            type="reset"
+            type="button"
             variant="ghost"
             onClick={() => {
-              setKind(initialKind);
-              setSubjectFilter(initialSubject ? String(initialSubject) : "");
-              setOffset(0);
-              setFilters({
-                kind: initialKind || undefined,
-                subject_id: initialSubject,
-                time_zone: timeZone,
-              });
+              setDraft(withDefaultKind({}));
+              void navigate({ search: {} });
             }}
           >
             Сбросить
@@ -237,26 +292,24 @@ function StudySearch({ initialSubject }: { initialSubject?: number }) {
               Ничего не найдено. Измените запрос или фильтры.
             </p>
           )}
-          {(offset > 0 || search.data.has_more) && (
+          {(page > 1 || search.data.has_more) && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled={offset === 0 || search.isFetching}
-                onClick={() => setOffset(offset - pageSize)}
+                disabled={page === 1 || search.isFetching}
+                onClick={() => changePage(page - 1)}
               >
                 Назад
               </Button>
-              <span className="text-muted-foreground">
-                Страница {offset / pageSize + 1}
-              </span>
+              <span className="text-muted-foreground">Страница {page}</span>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
                 disabled={!search.data.has_more || search.isFetching}
-                onClick={() => setOffset(offset + pageSize)}
+                onClick={() => changePage(page + 1)}
               >
                 Дальше
               </Button>

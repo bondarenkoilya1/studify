@@ -17,18 +17,22 @@ interface MailSummary {
   To: Array<{ Address: string }>;
 }
 
-function unavailable(route: Route) {
+function respondWithJSON(route: Route, json: unknown, status = 200) {
   const origin = route.request().headers().origin;
   return route.fulfill({
-    status: 503,
+    status,
     headers: origin
       ? {
           "access-control-allow-origin": origin,
           "access-control-allow-credentials": "true",
         }
       : undefined,
-    json: { message: "temporarily unavailable" },
+    json,
   });
+}
+
+function unavailable(route: Route) {
+  return respondWithJSON(route, { message: "temporarily unavailable" }, 503);
 }
 
 async function expectImageRestoredAfterFailure(
@@ -457,6 +461,99 @@ test("shows work and deadline days in the current month and opens the task", asy
   await expect(deadlineLink).toHaveCount(0);
 });
 
+test("refreshes Today and Overdue at local midnight without navigating", async ({
+  page,
+}) => {
+  const before = new Date("2026-12-07T23:59:59Z");
+  const after = new Date("2026-12-08T00:00:00Z");
+  await page.clock.install({ time: new Date("2026-12-07T23:59:00Z") });
+  await page.clock.pauseAt(before);
+  await page.route("**/api/auth/session", (route) =>
+    respondWithJSON(route, {
+      authenticated: true,
+      user: { id: 1, email: "midnight@example.com" },
+    }),
+  );
+
+  const taskBase = {
+    status: "not_completed",
+    subject_id: 1,
+    scheduled_at: null,
+    deadline: null,
+    estimated_time: null,
+  };
+  const dueBefore = {
+    ...taskBase,
+    id: 1,
+    name: "Срок до полуночи",
+    deadline_date: "2026-12-07",
+  };
+  const dueAfter = {
+    ...taskBase,
+    id: 2,
+    name: "Задача нового дня",
+    deadline_date: "2026-12-08",
+  };
+  let serverTime = before;
+  let refreshes = 0;
+  await page.route(
+    (url) => url.pathname === "/api/dashboard/plan",
+    (route) => {
+      refreshes++;
+      const overdue =
+        serverTime === before
+          ? []
+          : serverTime === after
+            ? [dueBefore]
+            : [dueBefore, dueAfter];
+      return respondWithJSON(route, {
+        subjects: [{ id: 1, name: "Математика" }],
+        tasks: [dueBefore, dueAfter].filter((task) => !overdue.includes(task)),
+        overdue_tasks: overdue,
+        overdue_total: overdue.length,
+        total_tasks: 2,
+        total_completed_tasks: 0,
+        total_ongoing_tasks: 0,
+        as_of: serverTime.toISOString(),
+      });
+    },
+  );
+
+  await page.goto("/dashboard");
+  const today = page.getByRole("region", { name: "Сегодня", exact: true });
+  const overdue = page.getByRole("region", { name: "Просрочено", exact: true });
+  await expect(
+    today.getByRole("link", { name: /Срок до полуночи/ }),
+  ).toBeVisible();
+  await expect(overdue.getByRole("link")).toHaveCount(0);
+  expect(refreshes).toBe(1);
+
+  serverTime = after;
+  await page.clock.runFor(1_100);
+  await expect.poll(() => refreshes).toBe(2);
+  await page.clock.resume();
+  await expect(
+    today.getByRole("link", { name: /Задача нового дня/ }),
+  ).toBeVisible();
+  await expect(
+    today.getByRole("link", { name: /Срок до полуночи/ }),
+  ).toHaveCount(0);
+  await expect(
+    overdue.getByRole("link", { name: /Срок до полуночи/ }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard\/?$/);
+
+  serverTime = new Date("2026-12-09T10:00:00Z");
+  await page.clock.setSystemTime(serverTime);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(
+    overdue.getByRole("link", { name: /Задача нового дня/ }),
+  ).toBeVisible();
+  await expect(today.getByRole("link")).toHaveCount(0);
+});
+
 test("classifies calendar dates in the requested zone and retains legacy instants", async ({
   page,
 }) => {
@@ -700,6 +797,7 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
   const email = await register(page);
   const subjectName = "Длинноеназвание".repeat(7).slice(0, 100);
   const taskName = "Продолжительнаязадача".repeat(7);
+  const description = "Проверить формулы и записать вопросы. ".repeat(3).trim();
   const subjectResponse = await page.request.post(`${apiUrl}/api/subjects/`, {
     data: { name: subjectName },
   });
@@ -710,6 +808,7 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
     data: {
       subject_id: subjectId,
       name: taskName,
+      description,
       type: "other",
       status: "not_completed",
       difficulty: "medium",
@@ -787,6 +886,36 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
       `**/api/subjects/${subjectId}/thumbnail`,
       /\/static\/thumbnails\//,
     );
+  });
+
+  await test.step("toggle a short description that wraps past two lines on mobile", async () => {
+    await page.goto(`/subjects/${subjectId}`);
+    const taskCard = page.getByRole("article", { name: taskName, exact: true });
+    const text = taskCard.getByText(description, { exact: true });
+    const show = taskCard.getByRole("button", {
+      name: "Подробнее",
+      exact: true,
+    });
+    const hide = taskCard.getByRole("button", {
+      name: "Свернуть",
+      exact: true,
+    });
+    const isClipped = () =>
+      text.evaluate((element) => element.scrollHeight > element.clientHeight);
+    await expect(show).toBeVisible();
+    await expect.poll(isClipped).toBe(true);
+    await show.click();
+    await expect(hide).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(isClipped).toBe(false);
+    await hide.click();
+    await expect(show).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(isClipped).toBe(true);
+
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await expect(show).toHaveCount(0);
+    await expect.poll(isClipped).toBe(false);
+    await page.setViewportSize({ width: 320, height: 780 });
+    await expect(show).toBeVisible();
   });
 
   const screens = [
@@ -1074,7 +1203,32 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
   expect(taskResponses.every((response) => response.ok())).toBe(true);
   const { id: task } = await taskResponses[0]!.json();
 
+  const moreTasks = Array.from({ length: 24 }, (_, index) => ({
+    subject_id: subject,
+    name: `Расчёт серии ${String(index + 1).padStart(2, "0")}`,
+    type: "other",
+    status: "ongoing",
+    difficulty: "medium",
+    priority: "medium",
+    deadline: new Date(Date.now() + 4 * 86400_000).toISOString(),
+  }));
+  const extraResponses = await Promise.all(
+    moreTasks.map((data) =>
+      page.request.post(`${apiUrl}/api/tasks/`, { data }),
+    ),
+  );
+  expect(extraResponses.every((response) => response.ok())).toBe(true);
+
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(
+    "/search?q=123456789&kind=bad&status=bad&due=bad&sort=bad&page=-1",
+  );
+  await expect(page.getByLabel("Название или описание")).toHaveValue(
+    "123456789",
+  );
+  await expect(
+    page.getByText("Ничего не найдено.", { exact: false }),
+  ).toBeVisible();
   await page.goto(`/search?subject=${subject}`);
   await page.getByLabel("Название или описание").fill("РАСЧЁТ");
   await page.getByLabel("Статус задачи").selectOption("ongoing");
@@ -1082,10 +1236,48 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
   await page.getByLabel("Сортировка").selectOption("due");
   await page.getByRole("button", { name: "Найти", exact: true }).click();
   const results = page.getByRole("region", { name: "Результаты поиска" });
-  await expect(results.getByRole("link")).toHaveCount(2);
+  await expect(results.getByRole("link")).toHaveCount(25);
   await expect(results.getByRole("link").first()).toContainText(titles[0]!);
   await expect(results.getByRole("link", { name: /в архиве/ })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
+  const firstPageUrl = page.url();
+  expect(Object.fromEntries(new URL(firstPageUrl).searchParams)).toMatchObject({
+    q: "РАСЧЁТ",
+    kind: "task",
+    subject: String(subject),
+    status: "ongoing",
+    due: "week",
+    sort: "due",
+  });
+  await results.getByRole("button", { name: "Дальше" }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("page") === "2");
+  await expect(results.getByRole("link")).toHaveCount(1);
+  const secondResult = await results
+    .getByRole("link")
+    .first()
+    .getAttribute("href");
+  await page.reload();
+  await expect(page.getByLabel("Название или описание")).toHaveValue("РАСЧЁТ");
+  await expect(page.getByLabel("Предмет", { exact: true })).toHaveValue(
+    String(subject),
+  );
+  await expect(page.getByLabel("Статус задачи")).toHaveValue("ongoing");
+  await expect(page.getByLabel("Срок сдачи")).toHaveValue("week");
+  await expect(page.getByLabel("Сортировка")).toHaveValue("due");
+  await expect(results.getByText("Страница 2", { exact: true })).toBeVisible();
+  await expect(results.getByRole("link").first()).toHaveAttribute(
+    "href",
+    secondResult!,
+  );
+  await page.goBack();
+  await expect(page).toHaveURL(firstPageUrl);
+  await expect(results.getByRole("link")).toHaveCount(25);
+  await page.getByRole("button", { name: "Сбросить", exact: true }).click();
+  await expect(page).toHaveURL((url) => !url.search);
+  await expect(page.getByLabel("Название или описание")).toHaveValue("");
+  await page.goBack();
+  await expect(page).toHaveURL(firstPageUrl);
+  await expect(results.getByRole("link")).toHaveCount(25);
   await results.getByRole("link").first().click();
 
   const taskUrl = `/subjects/${subject}?task=${task}`;
