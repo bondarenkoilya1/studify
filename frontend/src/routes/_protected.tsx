@@ -1,4 +1,5 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { subjectTaskViewSchema } from "@/entities/task/model/filters";
 import { currentUserQuery } from "@/entities/user";
 
 export const Route = createFileRoute("/_protected")({
@@ -18,6 +19,9 @@ export const Route = createFileRoute("/_protected")({
       throw redirect({
         to: "/login",
         search: {
+          ...(subject
+            ? subjectTaskViewSchema.parse(Object.fromEntries(search))
+            : {}),
           subject,
           task:
             subject && Number.isSafeInteger(taskId) && taskId > 0

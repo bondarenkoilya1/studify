@@ -164,8 +164,8 @@ export function SubjectCard({
 
         <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 text-xs text-muted-foreground">
           <span>{isUniversity ? "Университетский" : "Личный"}</span>
-          {subject.course && <span>{subject.course} курс</span>}
-          {subject.term && <span>{subject.term} семестр</span>}
+          {isUniversity && subject.course && <span>{subject.course} курс</span>}
+          {isUniversity && subject.term && <span>{subject.term} семестр</span>}
           <span className="flex min-w-0 items-center gap-1.5">
             <span
               aria-hidden="true"

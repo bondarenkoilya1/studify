@@ -987,6 +987,8 @@ test("recovers a draft and retries task creation and editing on mobile", async (
   });
   const draftName = "Разобрать материалы";
   const draftNote = "Прочитать главу и составить список вопросов.";
+  const todayDate = new Date().toISOString().slice(0, 10);
+  const lecturer = "Ирина Орлова";
 
   await newTask.click();
   await expect(form.getByLabel("Описание", { exact: true })).toBeHidden();
@@ -1012,6 +1014,31 @@ test("recovers a draft and retries task creation and editing on mobile", async (
   await subjectDialog
     .getByRole("textbox", { name: "Название", exact: true })
     .fill("Физика");
+  await subjectDialog.getByLabel("Курс", { exact: true }).selectOption("2");
+  await subjectDialog.getByLabel("Семестр", { exact: true }).selectOption("3");
+  await subjectDialog.getByLabel("Тип события").selectOption("credit");
+  await subjectDialog.getByLabel("Дата события", { exact: true }).click();
+  await page
+    .locator('[data-slot="popover-content"]')
+    .locator(`[data-day="${todayDate}"]`)
+    .getByRole("button")
+    .click();
+  await subjectDialog
+    .getByRole("button", { name: "Добавить преподавателя" })
+    .click();
+  const lecturerField = subjectDialog.getByLabel("Имя преподавателя");
+  await expect(lecturerField).toHaveCount(1);
+  await lecturerField.fill(lecturer);
+  await subjectDialog.getByText("Личный", { exact: true }).click();
+  await expect(subjectDialog.getByLabel("Курс", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(lecturerField).toHaveCount(0);
+  await subjectDialog.getByText("Университет", { exact: true }).click();
+  await expect(lecturerField).toHaveValue(lecturer);
+  await expect(subjectDialog.getByLabel("Курс", { exact: true })).toHaveValue(
+    "2",
+  );
   await subjectDialog
     .getByRole("button", { name: "Создать предмет", exact: true })
     .click();
@@ -1059,6 +1086,87 @@ test("recovers a draft and retries task creation and editing on mobile", async (
   const task = page.getByRole("article", { name: draftName, exact: true });
   await expect(task).toBeFocused();
   await expect(page.getByText(draftNote, { exact: true })).toBeVisible();
+
+  await test.step("keep university details and draft changes when changing subject type", async () => {
+    const subjectApi = `${apiUrl}/api/subjects/${subjectId}`;
+    const before = await page.request.get(subjectApi);
+    expect(before.ok()).toBe(true);
+    const stored = await before.json();
+    expect(stored).toMatchObject({
+      type: "university",
+      course: 2,
+      term: 3,
+      exam_type: "credit",
+      lecturers: [{ name: lecturer, position: "lecturer" }],
+    });
+    expect(stored.exam_date).toMatch(new RegExp(`^${todayDate}T`));
+
+    const openEditor = page.getByRole("button", {
+      name: "Редактировать предмет",
+    });
+    const edit = page.getByRole("dialog", { name: "Редактирование предмета" });
+    const noteField = edit.getByLabel("Заметка");
+    const save = edit.getByRole("button", { name: "Сохранить изменения" });
+    const note = "Материалы для самостоятельной работы";
+
+    await openEditor.click();
+    await edit.getByText("Личный", { exact: true }).click();
+    await expect(edit.getByLabel("Курс", { exact: true })).toHaveCount(0);
+    await expect(edit.getByLabel("Семестр", { exact: true })).toHaveCount(0);
+    await expect(edit.getByLabel("Дата события")).toHaveCount(0);
+    await expect(edit.getByLabel("Имя преподавателя")).toHaveCount(0);
+    await noteField.fill(note);
+    const endpoint = new URL(subjectApi).pathname;
+    const matchesSubject = (url: URL) => url.pathname === endpoint;
+    const failSubjectEdit = (route: Route) =>
+      route.request().method() === "PATCH"
+        ? unavailable(route)
+        : route.continue();
+    await page.route(matchesSubject, failSubjectEdit);
+    await save.click();
+    await expect(edit.getByRole("alert")).toContainText(
+      "На сервере произошла ошибка",
+    );
+    await expect(noteField).toHaveValue(note);
+    await expect(edit.getByRole("radio", { name: "Личный" })).toBeChecked();
+    await page.unroute(matchesSubject, failSubjectEdit);
+    await save.click();
+    await expect(edit).toBeHidden();
+
+    const personal = await page.request.get(subjectApi);
+    expect(personal.ok()).toBe(true);
+    expect(await personal.json()).toMatchObject({
+      type: "personal",
+      note,
+      course: 2,
+      term: 3,
+      exam_type: "credit",
+      exam_date: stored.exam_date,
+      lecturers: stored.lecturers,
+    });
+    await expect(
+      page.getByRole("region", { name: "Событие предмета" }),
+    ).toBeVisible();
+
+    await openEditor.click();
+    await edit.getByText("Университет", { exact: true }).click();
+    await expect(edit.getByLabel("Курс", { exact: true })).toHaveValue("2");
+    await expect(edit.getByLabel("Семестр", { exact: true })).toHaveValue("3");
+    await expect(edit.getByLabel("Тип события")).toHaveValue("credit");
+    await expect(
+      edit.getByRole("button", { name: "Очистить дату события" }),
+    ).toBeVisible();
+    await expect(edit.getByLabel("Имя преподавателя")).toHaveValue(lecturer);
+    await save.click();
+    await expect(edit).toBeHidden();
+    const university = await page.request.get(subjectApi);
+    expect(await university.json()).toMatchObject({
+      type: "university",
+      note,
+      exam_date: stored.exam_date,
+      lecturers: stored.lecturers,
+    });
+  });
 
   await test.step("keep changes after a failed edit", async () => {
     await task
@@ -1160,7 +1268,6 @@ test("recovers a draft and retries task creation and editing on mobile", async (
 
   await page.goto("/dashboard");
   const todayName = "Проверить конспект";
-  const todayDate = new Date().toISOString().slice(0, 10);
   await test.step("create a task with a due date using the keyboard", async () => {
     await tabTo(page, newTask);
     await page.keyboard.press("Enter");
@@ -1213,6 +1320,71 @@ test("recovers a draft and retries task creation and editing on mobile", async (
   await expect(
     page.getByRole("article", { name: todayName, exact: true }),
   ).toBeFocused();
+
+  await test.step("restore the filtered deadline order after opening a task and going back", async () => {
+    const base = {
+      subject_id: Number(subjectId),
+      type: "project",
+      status: "ongoing",
+      difficulty: "medium",
+      priority: "medium",
+    };
+    const nearer = "Проект с близким сроком";
+    const farther = "Проект с поздним сроком";
+    const first = await page.request.post(`${apiUrl}/api/tasks/`, {
+      data: { ...base, name: nearer, deadline_date: todayDate },
+    });
+    expect(first.status()).toBe(201);
+    const { id: nearestId } = await first.json();
+    const second = await page.request.post(`${apiUrl}/api/tasks/`, {
+      data: {
+        ...base,
+        name: farther,
+        deadline: new Date(Date.now() + 7 * 86400_000).toISOString(),
+      },
+    });
+    expect(second.status()).toBe(201);
+
+    await page.reload();
+    const projectFilter = page.getByRole("button", { name: /^Проект/ });
+    await projectFilter.click();
+    const headings = page
+      .getByRole("region", { name: "Задачи предмета" })
+      .getByRole("heading", { level: 3 });
+    await expect(headings).toHaveText([farther, nearer, draftName]);
+    await page
+      .getByLabel("Сортировка", { exact: true })
+      .selectOption("deadline");
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get("type") === "project" &&
+        url.searchParams.get("sort") === "deadline",
+    );
+    const filteredUrl = page.url();
+    const expectedOrder = [nearer, farther, draftName];
+    await expect(headings).toHaveText(expectedOrder);
+    await expectNoHorizontalOverflow(page);
+
+    await page.reload();
+    await expect(projectFilter).toHaveAttribute("aria-pressed", "true");
+    await expect(headings).toHaveText(expectedOrder);
+    const taskUrl = new URL(filteredUrl);
+    taskUrl.searchParams.set("task", String(nearestId));
+    await page.goto(taskUrl.href);
+    await expect(
+      page.getByRole("article", { name: nearer, exact: true }),
+    ).toBeFocused();
+    await expect(headings).toHaveText(expectedOrder);
+    await page.goBack();
+    await expect(page).toHaveURL(filteredUrl);
+    await expect(headings).toHaveText(expectedOrder);
+
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await expect(headings).toHaveText(expectedOrder);
+    await expectNoHorizontalOverflow(page);
+    await page.getByLabel("Сортировка", { exact: true }).selectOption("recent");
+    await expect(headings).toHaveText([farther, nearer, draftName]);
+  });
 });
 
 test("searches and sorts owned study work, then edits its reminder and reopens the task after sign-in", async ({
@@ -1357,7 +1529,10 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
     ignoreHTTPSErrors: test.info().project.use.ignoreHTTPSErrors,
   });
   try {
-    await guest.goto(new URL(taskUrl, page.url()).href);
+    const sharedTask = new URL(taskUrl, page.url());
+    sharedTask.searchParams.set("type", "other");
+    sharedTask.searchParams.set("sort", "deadline");
+    await guest.goto(sharedTask.href);
     await expect(guest).toHaveURL(/\/login\?/);
     await test.step("correct an invalid email and sign in using the keyboard", async () => {
       const address = guest.getByLabel("Эл. почта", { exact: true });
@@ -1381,7 +1556,14 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
       await guest.keyboard.press("Enter");
     });
     await expect(guest).toHaveURL(
-      (url) => url.pathname + url.search === taskUrl,
+      (url) =>
+        url.pathname === sharedTask.pathname &&
+        url.searchParams.get("task") === String(task) &&
+        url.searchParams.get("type") === "other" &&
+        url.searchParams.get("sort") === "deadline",
+    );
+    await expect(guest.getByLabel("Сортировка", { exact: true })).toHaveValue(
+      "deadline",
     );
     await expect(
       guest.getByRole("article", { name: titles[0], exact: true }),

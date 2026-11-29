@@ -532,6 +532,11 @@ to clear `exam_date`, `note`, `course`, or `term`. Supplying `lecturers`
 replaces the full ordered list. An empty array or `null` clears the list.
 `PUT` retains the current lecturers.
 
+A `PATCH` containing only `type` keeps the current course, semester, lecturers,
+and subject event. Saving a personal subject through the form sends its common
+fields. The saved academic details are available when the subject is switched
+back to university.
+
 ### Thumbnail
 
 Send the raw image bytes as the body, as for the user avatar. The limits and

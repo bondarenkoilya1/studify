@@ -9,8 +9,11 @@ import {
 } from "@/entities/task/model/presentation";
 import {
   filterTasksByType,
+  subjectTaskViewSchema,
+  type SubjectTaskView,
   type TaskTypeFilter,
 } from "@/entities/task/model/filters";
+import { sortTasksByDeadline } from "@/entities/task/model/dates";
 import { getTaskTypeCounts } from "@/entities/task/model/task-type-counts";
 import { SubjectFilesSidebar } from "@/features/subject/attachments/subject-files-sidebar";
 import { CreateSubjectDialog } from "@/features/subject/create-subject/ui/create-subject-dialog";
@@ -28,6 +31,11 @@ import {
 import { EXAM_TYPE_LABELS } from "@/entities/subject";
 import { formatStudyDate } from "@/shared/lib/study-date";
 
+type SubjectSearch = SubjectTaskView & {
+  task?: number;
+  event?: boolean;
+};
+
 export const Route = createFileRoute("/_protected/subjects/$id")({
   params: {
     parse: (params) => {
@@ -41,13 +49,18 @@ export const Route = createFileRoute("/_protected/subjects/$id")({
     },
     stringify: ({ id }) => ({ id: String(id) }),
   },
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { task?: number; event?: boolean } => {
-    const task = search.task;
-    if (typeof task === "number" && Number.isSafeInteger(task) && task > 0)
-      return { task };
-    return search.event === true ? { event: true } : {};
+  validateSearch: (search: Record<string, unknown>): SubjectSearch => {
+    const task =
+      typeof search.task === "number" &&
+      Number.isSafeInteger(search.task) &&
+      search.task > 0
+        ? search.task
+        : undefined;
+    return {
+      task,
+      event: task === undefined && search.event === true ? true : undefined,
+      ...subjectTaskViewSchema.parse(search),
+    };
   },
   loader: async ({ context: { queryClient }, params: { id } }) => {
     try {
@@ -68,13 +81,17 @@ export const Route = createFileRoute("/_protected/subjects/$id")({
 
 function SubjectPage() {
   const { id } = Route.useParams();
-  const { task: focusedTaskId, event: focusedEvent } = Route.useSearch();
+  const {
+    task: focusedTaskId,
+    event: focusedEvent,
+    type: selectedType,
+    sort,
+  } = Route.useSearch();
   const navigate = Route.useNavigate();
 
   const { data: subject } = useGetSubjectSuspense(id);
   const { data: tasks } = useGetSubjectTasksSuspense(id);
 
-  const [selectedType, setSelectedType] = useState<TaskTypeFilter>("all");
   const [eventDialogOpen, setEventDialogOpen] = useState(false);
   const [editingSubject, setEditingSubject] = useState(false);
   const eventRef = useRef<HTMLElement>(null);
@@ -84,16 +101,23 @@ function SubjectPage() {
   }, [focusedEvent]);
 
   const types = getTaskTypeCounts(tasks);
-  const activeType = focusedTaskId === undefined ? selectedType : "all";
-  const filteredTasksByType = filterTasksByType(tasks, activeType);
-  const missingTask =
-    focusedTaskId !== undefined &&
-    !tasks.some((task) => task.id === focusedTaskId);
+  if (selectedType && !types.some((entry) => entry.type === selectedType))
+    types.push({ type: selectedType, count: 0 });
+  const activeType = selectedType ?? "all";
+  const focusedTask = tasks.find((task) => task.id === focusedTaskId);
+  const matchingTasks = filterTasksByType(tasks, activeType, focusedTaskId);
+  const visibleTasks =
+    sort === "deadline" ? sortTasksByDeadline(matchingTasks) : matchingTasks;
 
   function selectType(type: TaskTypeFilter) {
-    setSelectedType(type);
-    if (focusedTaskId !== undefined)
-      void navigate({ search: {}, replace: true });
+    void navigate({
+      search: (previous) => ({
+        ...previous,
+        type: type === "all" ? undefined : type,
+        task: undefined,
+        event: undefined,
+      }),
+    });
   }
 
   return (
@@ -128,8 +152,7 @@ function SubjectPage() {
                 </h1>
 
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {filteredTasksByType.length}{" "}
-                  {getTaskCountLabel(filteredTasksByType.length)}
+                  {visibleTasks.length} {getTaskCountLabel(visibleTasks.length)}
                 </p>
               </div>
 
@@ -235,18 +258,45 @@ function SubjectPage() {
                 >
                   <Search className="size-4" aria-hidden="true" /> Поиск задач
                 </Link>
+                <div className="flex items-center gap-2 text-sm text-muted-foreground sm:ml-auto">
+                  <label htmlFor="subject-task-sort">Сортировка</label>
+                  <select
+                    id="subject-task-sort"
+                    className="form-control min-h-10 w-auto"
+                    value={sort ?? "recent"}
+                    onChange={(event) => {
+                      const next =
+                        event.currentTarget.value === "deadline"
+                          ? "deadline"
+                          : undefined;
+                      void navigate({
+                        search: (previous) => ({ ...previous, sort: next }),
+                      });
+                    }}
+                  >
+                    <option value="recent">Сначала новые</option>
+                    <option value="deadline">По сроку сдачи</option>
+                  </select>
+                </div>
               </div>
             )}
           </header>
 
           <div className="mt-4">
-            {missingTask && (
+            {focusedTaskId !== undefined && !focusedTask && (
               <p role="status" className="text-sm text-muted-foreground">
                 Эта задача больше не доступна в предмете.
               </p>
             )}
+            {selectedType &&
+              focusedTask &&
+              focusedTask.type !== selectedType && (
+                <p role="status" className="mb-2 text-sm text-muted-foreground">
+                  Задача из ссылки показана вместе с задачами выбранного типа.
+                </p>
+              )}
             <TaskList
-              tasks={filteredTasksByType}
+              tasks={visibleTasks}
               focusedTaskId={focusedTaskId}
               emptyMessage={
                 activeType === "all" ? undefined : "Задач этого типа пока нет."
