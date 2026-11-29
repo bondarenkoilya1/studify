@@ -32,7 +32,7 @@ export function LoginCredentialsForm({
         description="Войдите, чтобы продолжить пользоваться Studify."
       />
 
-      <form className="form-surface" onSubmit={credentials.onSubmit}>
+      <form className="form-surface" onSubmit={credentials.onSubmit} noValidate>
         <LoginFormError message={credentials.errors.root?.message} />
 
         <div className="space-y-6 sm:space-y-7">
@@ -42,6 +42,8 @@ export function LoginCredentialsForm({
               type="email"
               placeholder="student@example.com"
               autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
               size="lg"
               aria-describedby={
                 credentials.errors.email ? "email-error" : undefined
@@ -90,7 +92,7 @@ export function LoginCredentialsForm({
             disabled={credentials.isSubmitting}
             type="submit"
           >
-            {credentials.isSubmitting ? "Входим..." : "Войти"}
+            {credentials.isSubmitting ? "Входим…" : "Войти"}
           </Button>
         </div>
 

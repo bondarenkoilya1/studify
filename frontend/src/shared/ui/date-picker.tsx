@@ -44,7 +44,10 @@ export function DatePicker({
           <span className="truncate">
             {value ? formatStudyDate(value, "d MMMM yyyy") : "Выберите дату"}
           </span>
-          <CalendarIcon className="size-4 shrink-0 text-muted-foreground" />
+          <CalendarIcon
+            className="size-4 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+          />
         </PopoverTrigger>
 
         <PopoverContent
@@ -72,7 +75,7 @@ export function DatePicker({
           onClick={() => onChange(undefined)}
           className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
         >
-          <X className="size-4" />
+          <X className="size-4" aria-hidden="true" />
         </button>
       )}
     </div>

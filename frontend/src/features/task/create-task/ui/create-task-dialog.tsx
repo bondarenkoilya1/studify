@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogBody,
@@ -52,6 +52,7 @@ export function CreateTaskDialog({
   draftKey,
   task,
 }: CreateTaskDialogProps) {
+  const nameInput = useRef<HTMLInputElement>(null);
   const [expanded, setExpanded] = useState(false);
   const [subjectDialogOpen, setSubjectDialogOpen] = useState(false);
   const [draft] = useState(() => readTaskDraft(draftKey));
@@ -79,6 +80,7 @@ export function CreateTaskDialog({
       : undefined,
   );
   const { subscribe } = form;
+  const { ref: registerName, ...nameField } = form.register("name");
 
   useEffect(() => {
     if (!draftKey) return;
@@ -99,6 +101,9 @@ export function CreateTaskDialog({
       <Dialog
         open={open && !subjectDialogOpen}
         onOpenChange={handleOpenChange}
+        initialFocus={(interaction) =>
+          interaction === "touch" ? true : nameInput.current
+        }
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
         <DialogClose />
@@ -134,7 +139,11 @@ export function CreateTaskDialog({
                     ? "create-task-name-error"
                     : undefined
                 }
-                {...form.register("name")}
+                {...nameField}
+                ref={(element) => {
+                  nameInput.current = element;
+                  registerName(element);
+                }}
               />
 
               {form.formState.errors.name?.message && (

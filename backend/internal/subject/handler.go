@@ -414,7 +414,9 @@ func (h *Handler) DeleteFile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		slog.ErrorContext(r.Context(), "failed to delete subject file",
-			util.AttrUserID(userID), util.AttrSubjectID(subjectID), util.AttrError(err),
+			util.AttrUserID(userID),
+			util.AttrSubjectID(subjectID),
+			util.AttrError(err),
 		)
 		httpx.WriteError(w, "internal server error", http.StatusInternalServerError)
 		return
@@ -432,7 +434,10 @@ func (h *Handler) GetAttachmentQuota(w http.ResponseWriter, r *http.Request) {
 
 	quota, err := h.Service.getAttachmentQuota(r.Context(), userID)
 	if err != nil {
-		slog.ErrorContext(r.Context(), "failed to read attachment quota", util.AttrUserID(userID), util.AttrError(err))
+		slog.ErrorContext(r.Context(), "failed to read attachment quota",
+			util.AttrUserID(userID),
+			util.AttrError(err),
+		)
 		httpx.WriteError(w, "internal server error", http.StatusInternalServerError)
 		return
 	}

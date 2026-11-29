@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Upload } from "lucide-react";
 import { invalidateSubjectAttachments } from "@/entities/subject/model/invalidation";
@@ -11,6 +11,7 @@ const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
 export function UploadSubjectFile({ subjectId }: { subjectId: number }) {
   const input = useRef<HTMLInputElement>(null);
+  const errorId = useId();
   const [error, setError] = useState("");
   const queryClient = useQueryClient();
   const upload = useUploadSubjectFile({
@@ -37,6 +38,8 @@ export function UploadSubjectFile({ subjectId }: { subjectId: number }) {
       <input
         ref={input}
         type="file"
+        name="file"
+        aria-label="Файл для загрузки"
         accept=".pdf,.txt,application/pdf,text/plain"
         hidden
         onChange={(event) => {
@@ -60,13 +63,17 @@ export function UploadSubjectFile({ subjectId }: { subjectId: number }) {
         variant="outline"
         size="sm"
         disabled={upload.isPending}
+        focusableWhenDisabled
+        aria-busy={upload.isPending}
+        aria-describedby={error ? errorId : undefined}
+        className="aria-disabled:cursor-wait aria-disabled:opacity-60"
         onClick={() => input.current?.click()}
       >
-        <Upload />
+        <Upload aria-hidden="true" />
         {upload.isPending ? "Загружаем…" : "Добавить файл"}
       </Button>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-destructive">
+        <p id={errorId} role="alert" className="mt-2 text-sm text-destructive">
           {error}
         </p>
       )}

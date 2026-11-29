@@ -15,7 +15,7 @@ export function CreateTaskButton({ subjectId }: CreateTaskButtonProps) {
   return (
     <>
       <Button size="lg" onClick={() => setOpen(true)}>
-        <Plus className="size-4" />
+        <Plus className="size-4" aria-hidden="true" />
         Новая задача
       </Button>
 

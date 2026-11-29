@@ -89,12 +89,21 @@ jobs:
           - 8025:8025
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
+      - name: Check cancellation of a queued reminder retry
+        working-directory: backend
+        env:
+          STUDIFY_TEST_DATABASE_URL: postgres://studify:fixture-only@127.0.0.1:5432/studify?sslmode=disable
+        run: go test ./internal/mail -run '^TestCanceledStudyReminderDoesNotRetry$' -count=1
       - name: Apply PostgreSQL migrations
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

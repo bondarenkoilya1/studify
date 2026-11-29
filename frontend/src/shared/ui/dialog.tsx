@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import type { ComponentProps, HTMLAttributes, ReactNode } from "react";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
@@ -8,6 +8,7 @@ type DialogProps = {
   onOpenChange: (open: boolean) => void;
   children: ReactNode;
   className?: string;
+  initialFocus?: ComponentProps<typeof BaseDialog.Popup>["initialFocus"];
 };
 
 export function Dialog({
@@ -15,6 +16,7 @@ export function Dialog({
   onOpenChange,
   children,
   className,
+  initialFocus,
 }: DialogProps) {
   return (
     <BaseDialog.Root open={open} onOpenChange={onOpenChange}>
@@ -22,6 +24,7 @@ export function Dialog({
         <BaseDialog.Backdrop className="fixed inset-0 z-50 bg-overlay backdrop-blur-sm motion-safe:animate-in motion-safe:fade-in duration-200" />
         <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4">
           <BaseDialog.Popup
+            initialFocus={initialFocus}
             className={cn(
               "pointer-events-auto relative max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-3xl border border-border bg-popover p-5 text-popover-foreground shadow-lg outline-none motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 duration-200 sm:p-6",
               className,

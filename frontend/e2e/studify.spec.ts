@@ -105,6 +105,23 @@ async function signIn(page: Page, email: string, loginPassword = password) {
   await page.getByRole("button", { name: "Войти", exact: true }).click();
 }
 
+async function tabTo(page: Page, target: Locator) {
+  const tabKey =
+    test.info().project.use.browserName === "webkit" &&
+    process.platform === "darwin"
+      ? "Alt+Tab"
+      : "Tab";
+  await expect(target).toBeVisible();
+  /* oxlint-disable eslint/no-await-in-loop -- Each keystroke advances the same page's focus. */
+  for (let step = 0; step < 40; step++) {
+    if (await target.evaluate((element) => element === document.activeElement))
+      return;
+    await page.keyboard.press(tabKey);
+  }
+  /* oxlint-enable eslint/no-await-in-loop */
+  await expect(target).toBeFocused();
+}
+
 async function emailLink(
   request: APIRequestContext,
   email: string,
@@ -1078,12 +1095,39 @@ test("recovers a draft and retries task creation and editing on mobile", async (
     const first = "Первая лекция.txt";
     const second = "Вторая лекция.txt";
     await expect(quota).toContainText("осталось 100 из 100 файлов");
-    await upload.setInputFiles({
-      name: first,
-      mimeType: "text/plain",
-      buffer: Buffer.from("Первая лекция\n"),
+    const addFile = materials.getByRole("button", {
+      name: /Добавить файл|Загружаем/,
     });
+    await tabTo(page, addFile);
+    let finishUpload!: () => void;
+    const uploading = new Promise<void>((resolve) => {
+      finishUpload = resolve;
+    });
+    const uploadEndpoint = /\/api\/subjects\/\d+\/file$/;
+    const pauseUpload = async (route: Route) => {
+      await uploading;
+      await route.continue();
+    };
+    await page.route(uploadEndpoint, pauseUpload);
+    try {
+      const chooser = page.waitForEvent("filechooser");
+      await page.keyboard.press("Enter");
+      await (
+        await chooser
+      ).setFiles({
+        name: first,
+        mimeType: "text/plain",
+        buffer: Buffer.from("Первая лекция\n"),
+      });
+      await expect(addFile).toHaveText("Загружаем…");
+      await expect(addFile).toBeFocused();
+    } finally {
+      finishUpload();
+    }
     await expect(quota).toContainText("осталось 99 из 100 файлов");
+    await expect(addFile).toBeFocused();
+    await expect(addFile).toBeEnabled();
+    await page.unroute(uploadEndpoint, pauseUpload);
     await upload.setInputFiles({
       name: second,
       mimeType: "text/plain",
@@ -1115,22 +1159,30 @@ test("recovers a draft and retries task creation and editing on mobile", async (
   });
 
   await page.goto("/dashboard");
-  await newTask.click();
-  await expect(name).toHaveValue("");
   const todayName = "Проверить конспект";
   const todayDate = new Date().toISOString().slice(0, 10);
-  await name.fill(todayName);
-  await form.getByLabel("Дедлайн", { exact: true }).click();
-  await page
-    .locator('[data-slot="popover-content"]')
-    .locator(`[data-day="${todayDate}"]`)
-    .getByRole("button")
-    .click();
-  await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0);
-  await form
-    .getByRole("button", { name: "Создать задачу", exact: true })
-    .click();
-  await expect(form).toBeHidden();
+  await test.step("create a task with a due date using the keyboard", async () => {
+    await tabTo(page, newTask);
+    await page.keyboard.press("Enter");
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue("");
+    await page.keyboard.insertText(todayName);
+    const deadline = form.getByLabel("Дедлайн", { exact: true });
+    await tabTo(page, deadline);
+    await page.keyboard.press("Enter");
+    const datePicker = page.locator('[data-slot="popover-content"]');
+    const day = datePicker
+      .locator(`[data-day="${todayDate}"]`)
+      .getByRole("button");
+    await tabTo(page, day);
+    await page.keyboard.press("Enter");
+    await expect(datePicker).toHaveCount(0);
+    await expect(deadline).toBeFocused();
+    await tabTo(page, saveTask);
+    await page.keyboard.press("Enter");
+    await expect(form).toBeHidden();
+    await expect(newTask).toBeFocused();
+  });
   const today = page.getByRole("region", { name: "Сегодня", exact: true });
   await expect(
     today.getByRole("link", { name: /Проверить конспект/ }),
@@ -1307,7 +1359,27 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
   try {
     await guest.goto(new URL(taskUrl, page.url()).href);
     await expect(guest).toHaveURL(/\/login\?/);
-    await signIn(guest, email);
+    await test.step("correct an invalid email and sign in using the keyboard", async () => {
+      const address = guest.getByLabel("Эл. почта", { exact: true });
+      const secret = guest.getByLabel("Пароль", { exact: true });
+      await tabTo(guest, address);
+      await guest.keyboard.type("invalid-address");
+      await tabTo(guest, secret);
+      await guest.keyboard.type(password);
+      await guest.keyboard.press("Enter");
+      await expect(address).toBeFocused();
+      await expect(address).toHaveAttribute("aria-invalid", "true");
+      await expect(address).toHaveAccessibleDescription(
+        "Укажите корректный адрес почты.",
+      );
+      await guest.keyboard.press("ControlOrMeta+A");
+      await guest.keyboard.type(email);
+      await tabTo(
+        guest,
+        guest.getByRole("button", { name: "Войти", exact: true }),
+      );
+      await guest.keyboard.press("Enter");
+    });
     await expect(guest).toHaveURL(
       (url) => url.pathname + url.search === taskUrl,
     );
