@@ -4,6 +4,7 @@ import {
   test,
   type APIRequestContext,
   type Page,
+  type Route,
 } from "@playwright/test";
 
 const mailpit = process.env.E2E_MAILPIT_URL ?? "http://localhost:8025";
@@ -13,6 +14,20 @@ const password = "StudifyTestPassword123";
 interface MailSummary {
   ID: string;
   To: Array<{ Address: string }>;
+}
+
+function unavailable(route: Route) {
+  const origin = route.request().headers().origin;
+  return route.fulfill({
+    status: 503,
+    headers: origin
+      ? {
+          "access-control-allow-origin": origin,
+          "access-control-allow-credentials": "true",
+        }
+      : undefined,
+    json: { message: "temporarily unavailable" },
+  });
 }
 
 async function register(page: Page) {
@@ -493,9 +508,10 @@ async function expectNoHorizontalOverflow(page: Page) {
   ).toBeLessThanOrEqual(viewportWidth);
 }
 
-test("gives guests a useful home page and sends signed-in visitors to the dashboard", async ({
+test("opens the right home page and recovers the session across two tabs", async ({
   page,
   browserName,
+  request,
 }) => {
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto("/");
@@ -523,12 +539,103 @@ test("gives guests a useful home page and sends signed-in visitors to the dashbo
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await register(page);
+  const email = await register(page);
   await page.goto("/");
   await expect(page).toHaveURL(/\/dashboard\/?$/);
   await expect(
     page.getByRole("heading", { name: "План", exact: true }),
   ).toBeVisible();
+
+  await test.step("retry a temporary refresh failure", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.context().clearCookies({ name: "access_token" });
+    const sessionEndpoint = "**/api/auth/session";
+    await page.route(sessionEndpoint, unavailable);
+    const navigation = page.getByRole("navigation", {
+      name: "Разделы Studify",
+    });
+    await navigation
+      .getByRole("link", { name: "Предметы", exact: true })
+      .click();
+    await expect(
+      page.getByText("Не удалось обновить сессию. Попробуйте ещё раз."),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/subjects\/?$/);
+    await page.unroute(sessionEndpoint, unavailable);
+    await page.getByRole("button", { name: "Повторить", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Предметы", exact: true }),
+    ).toBeVisible();
+  });
+
+  const secondTab = await page.context().newPage();
+  try {
+    await test.step("keep both tabs signed in after concurrent rotation", async () => {
+      await secondTab.goto(new URL("/subjects", page.url()).href);
+      const accountName = `Меню аккаунта ${email}`;
+      await expect(
+        secondTab.getByRole("button", { name: accountName }),
+      ).toBeVisible();
+
+      const context = page.context();
+      await context.clearCookies({ name: "access_token" });
+      const refreshCookie = (await context.cookies(apiUrl)).find(
+        ({ name }) => name === "refresh_token",
+      );
+      if (!refreshCookie)
+        throw new Error("The signed-in browser has no refresh cookie");
+      const cookie = `${refreshCookie.name}=${refreshCookie.value}`;
+      const sessionEndpoint = "**/api/auth/session";
+      let releaseBothTabs!: () => void;
+      const bothTabs = new Promise<void>((resolve) => {
+        releaseBothTabs = resolve;
+      });
+      const statuses: number[] = [];
+      let requests = 0;
+      const rotateTogether = async (route: Route) => {
+        const requestNumber = ++requests;
+        if (requestNumber > 2) return route.continue();
+        const headers = await route.request().allHeaders();
+        if (requestNumber === 2) releaseBothTabs();
+        await bothTabs;
+        // WebKit omits the Cookie header from intercepted browser requests.
+        const response = await request.get(route.request().url(), {
+          headers: { ...headers, cookie },
+        });
+        statuses.push(response.status());
+        await route.fulfill({ response });
+      };
+      await context.route(sessionEndpoint, rotateTogether);
+      await Promise.all([page.reload(), secondTab.reload()]);
+      await Promise.all(
+        [page, secondTab].map(async (tab) => {
+          await expect(
+            tab.getByRole("heading", { name: "Предметы", exact: true }),
+          ).toBeVisible();
+          await expect(
+            tab.getByRole("button", { name: accountName }),
+          ).toBeVisible();
+        }),
+      );
+      expect(statuses.toSorted()).toEqual([200, 409]);
+      await context.unroute(sessionEndpoint, rotateTogether);
+    });
+  } finally {
+    await secondTab.close();
+  }
+
+  await test.step("return to sign-in when the session is gone", async () => {
+    const revoked = await page.request.delete(`${apiUrl}/api/auth/sessions/`);
+    expect(revoked.status()).toBe(204);
+    const navigation = page.getByRole("navigation", {
+      name: "Разделы Studify",
+    });
+    await navigation.getByRole("link", { name: "План", exact: true }).click();
+    await expect(page).toHaveURL(/\/login\/?$/);
+    await expect(
+      page.getByText("Сессия завершилась. Войдите снова."),
+    ).toBeVisible();
+  });
 });
 
 test("keeps navigation and long content usable at 320, 390 and 768 pixels", async ({
@@ -646,7 +753,7 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
   await expect(profile.getByText(email, { exact: true })).toBeVisible();
 });
 
-test("recovers a quick draft, adds the first subject and opens a saved task on mobile", async ({
+test("recovers a draft and retries task creation and editing on mobile", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -697,23 +804,71 @@ test("recovers a quick draft, adds the first subject and opens a saved task on m
   await expect(subject).toHaveValue(/^\d+$/);
   await expect(subject).not.toHaveValue("0");
   await expect(name).toHaveValue(draftName);
-  await form
-    .getByRole("button", { name: "Создать задачу", exact: true })
-    .click();
+  const description = form.getByLabel("Описание", { exact: true });
+  const taskType = form.getByLabel("Тип", { exact: true });
+  const time = form.getByLabel("Примерное время (минуты)");
+  await taskType.selectOption("project");
+  await time.fill("35");
+  const subjectId = await subject.inputValue();
+  const saveTask = form.getByRole("button", {
+    name: "Создать задачу",
+    exact: true,
+  });
+  const tasksEndpoint = "**/api/tasks";
+  const failCreateTask = (route: Route) =>
+    route.request().method() === "POST" ? unavailable(route) : route.continue();
+  await page.route(tasksEndpoint, failCreateTask);
+  await saveTask.click();
+  await expect(form.getByRole("alert")).toContainText(
+    "На сервере произошла ошибка",
+  );
+  await expect(name).toHaveValue(draftName);
+  await expect(subject).toHaveValue(subjectId);
+  await expect(description).toHaveValue(draftNote);
+  await expect(taskType).toHaveValue("project");
+  await expect(time).toHaveValue("35");
+  await page.unroute(tasksEndpoint, failCreateTask);
+  await saveTask.click();
   await expect(form).toBeHidden();
 
   const later = page.getByRole("region", { name: "Позже и без даты" });
   const savedTask = later.getByRole("link", { name: /Разобрать материалы/ });
+  await expect(savedTask).toHaveCount(1);
   await expect(savedTask).toBeInViewport();
   await expect(savedTask).toContainText("Физика");
   await expect(savedTask).toContainText("Без даты");
   await expectNoHorizontalOverflow(page);
   await page.reload();
   await savedTask.click();
-  await expect(
-    page.getByRole("article", { name: draftName, exact: true }),
-  ).toBeFocused();
+  const task = page.getByRole("article", { name: draftName, exact: true });
+  await expect(task).toBeFocused();
   await expect(page.getByText(draftNote, { exact: true })).toBeVisible();
+
+  await test.step("keep changes after a failed edit", async () => {
+    await task
+      .getByRole("button", { name: `Редактировать задачу «${draftName}»` })
+      .click();
+    const edit = page.getByRole("dialog", { name: "Редактирование задачи" });
+    const note = edit.getByLabel("Описание", { exact: true });
+    const updatedNote = "Записать вопросы к следующему занятию.";
+    await note.fill(updatedNote);
+    const save = edit.getByRole("button", { name: "Сохранить изменения" });
+    const taskEndpoint = /\/api\/tasks\/\d+$/;
+    const failEdit = (route: Route) =>
+      route.request().method() === "PATCH"
+        ? unavailable(route)
+        : route.continue();
+    await page.route(taskEndpoint, failEdit);
+    await save.click();
+    await expect(edit.getByRole("alert")).toContainText(
+      "На сервере произошла ошибка",
+    );
+    await expect(note).toHaveValue(updatedNote);
+    await page.unroute(taskEndpoint, failEdit);
+    await save.click();
+    await expect(edit).toBeHidden();
+    await expect(task.getByText(updatedNote, { exact: true })).toBeVisible();
+  });
 
   await page.goto("/dashboard");
   await newTask.click();

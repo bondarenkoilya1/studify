@@ -1,6 +1,6 @@
 import { createRouter } from "@tanstack/react-router";
 import { routeTree } from "@/routeTree.gen";
-import { checkAuthSession, queryClient, type User } from "@/shared/api";
+import { queryClient, type User } from "@/shared/api";
 import { currentUserQuery, endSession } from "@/entities/user";
 import { setSessionRequiredHandler } from "@/shared/api/query-client";
 import { toast } from "@/shared/ui/sonner";
@@ -13,32 +13,11 @@ export const router = createRouter({
   defaultErrorComponent: PageError,
 });
 
-let sessionCheck: Promise<void> | undefined;
-
 setSessionRequiredHandler(() => {
-  const key = currentUserQuery.queryKey;
-  const userId = queryClient.getQueryData<User | null>(key)?.id;
-  if (userId === undefined || sessionCheck) return;
-
-  sessionCheck = checkAuthSession()
-    .then(async (session) => {
-      if (
-        session.authenticated ||
-        queryClient.getQueryData<User | null>(key)?.id !== userId
-      )
-        return;
-      endSession(queryClient);
-      toast.info("Сессия завершилась. Войдите снова.", {
-        id: "session-required",
-      });
-      await router.navigate({ to: "/login", replace: true });
-    })
-    .catch(() => {
-      // A failed check does not establish that the session expired.
-    })
-    .finally(() => {
-      sessionCheck = undefined;
-    });
+  if (!queryClient.getQueryData<User | null>(currentUserQuery.queryKey)) return;
+  endSession(queryClient);
+  toast.info("Сессия завершилась. Войдите снова.", { id: "session-required" });
+  void router.navigate({ to: "/login", replace: true });
 });
 
 declare module "@tanstack/react-router" {

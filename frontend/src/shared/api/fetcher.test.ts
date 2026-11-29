@@ -1,28 +1,117 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { fetcher } from "./fetcher";
+import { fetcher, getBrowserSession, SessionRefreshError } from "./fetcher";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function sessionRequired() {
+  return Response.json({ code: "session_required" }, { status: 401 });
+}
+
+function sessionAlreadyRefreshed() {
+  return Response.json({ code: "session_already_refreshed" }, { status: 409 });
+}
+
+const activeSession = { authenticated: true, user: { id: 1 } };
 
 it("shares one refresh across simultaneous 401s", async () => {
   let signedIn = false;
   const fetch = vi.fn(async (url: string) => {
-    if (url.endsWith("/api/auth/refresh")) {
+    if (url.endsWith("/api/auth/session")) {
       await new Promise((resolve) => setTimeout(resolve, 0));
       signedIn = true;
-      return new Response(null, { status: 204 });
+      return Response.json(activeSession);
     }
-    return signedIn
-      ? Response.json({ loaded: true })
-      : new Response("unauthorized", { status: 401 });
+    return signedIn ? Response.json({ loaded: true }) : sessionRequired();
   });
   vi.stubGlobal("fetch", fetch);
 
   await expect(
-    Promise.all([fetcher("/api/subjects"), fetcher("/api/tasks")]),
-  ).resolves.toEqual([{ loaded: true }, { loaded: true }]);
+    Promise.all([
+      fetcher("/api/subjects"),
+      fetcher("/api/tasks"),
+      getBrowserSession(),
+    ]),
+  ).resolves.toEqual([{ loaded: true }, { loaded: true }, activeSession]);
   expect(
-    fetch.mock.calls.filter(([url]) => url.endsWith("/api/auth/refresh")),
+    fetch.mock.calls.filter(([url]) => url.endsWith("/api/auth/session")),
   ).toHaveLength(1);
+});
+
+it("rechecks the current cookies after another tab rotates them", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(sessionRequired())
+    .mockResolvedValueOnce(sessionAlreadyRefreshed())
+    .mockResolvedValueOnce(Response.json(activeSession))
+    .mockResolvedValueOnce(Response.json({ loaded: true }));
+  vi.stubGlobal("fetch", fetch);
+
+  await expect(fetcher("/api/subjects")).resolves.toEqual({ loaded: true });
+  expect(fetch.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
+    "/api/subjects",
+    "/api/auth/session",
+    "/api/auth/session",
+    "/api/subjects",
+  ]);
+});
+
+it("keeps a persistent rotation conflict retryable", async () => {
+  vi.useFakeTimers();
+  const fetch = vi.fn(async () => sessionAlreadyRefreshed());
+  vi.stubGlobal("fetch", fetch);
+
+  const rejected = expect(getBrowserSession()).rejects.toMatchObject({
+    name: "SessionRefreshError",
+    status: 409,
+  });
+  await vi.runAllTimersAsync();
+  await rejected;
+  expect(fetch).toHaveBeenCalledTimes(5);
+});
+
+it.each(["network", "503"])(
+  "keeps a failed session check (%s) distinct from expiration",
+  async (failure) => {
+    const fetch = vi.fn().mockResolvedValueOnce(sessionRequired());
+    if (failure === "network") {
+      fetch.mockRejectedValueOnce(new TypeError("offline"));
+    } else {
+      fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    }
+    fetch
+      .mockResolvedValueOnce(sessionRequired())
+      .mockResolvedValueOnce(Response.json(activeSession))
+      .mockResolvedValueOnce(Response.json({ id: 1 }));
+    vi.stubGlobal("fetch", fetch);
+    const options = { method: "POST", body: JSON.stringify({ name: "Task" }) };
+
+    await expect(fetcher("/api/tasks", options)).rejects.toBeInstanceOf(
+      SessionRefreshError,
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await expect(fetcher("/api/tasks", options)).resolves.toEqual({ id: 1 });
+    expect(fetch).toHaveBeenLastCalledWith(
+      expect.stringMatching(/\/api\/tasks$/),
+      expect.objectContaining(options),
+    );
+  },
+);
+
+it("reports expiration when the server confirms there is no active session", async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(sessionRequired())
+    .mockResolvedValueOnce(Response.json({ authenticated: false }));
+  vi.stubGlobal("fetch", fetch);
+
+  await expect(fetcher("/api/subjects")).rejects.toMatchObject({
+    name: "UnauthorizedError",
+    code: "session_required",
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
 });
 
 it("returns an anonymous session without attempting refresh", async () => {
