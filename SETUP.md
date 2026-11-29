@@ -65,6 +65,11 @@ make migrate-down
 `docker-down` preserves the named volumes. To remove stored data, run
 `docker compose down -v`.
 
+## HTTPS staging
+
+The [staging runbook](deploy/staging/README.md) covers SHA-tagged builds, the
+Compose stack, the migration journal, local browser checks, backup and rollback.
+
 ## Production backend image
 
 Build the standalone backend image from the repository root.

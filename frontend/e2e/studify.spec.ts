@@ -96,7 +96,9 @@ test("registers, then confirms the email after signing in from the link", async 
   const email = await register(page);
   const link = await confirmationLink(request, email);
 
-  const guest = await browser.newPage();
+  const guest = await browser.newPage({
+    ignoreHTTPSErrors: test.info().project.use.ignoreHTTPSErrors,
+  });
   try {
     await guest.goto(link);
     await expect(guest).toHaveURL(/\/login\?/);
@@ -153,7 +155,9 @@ test("enables 2FA and completes the next login with an authenticator code", asyn
     }),
   ).toBeVisible();
 
-  const guest = await browser.newPage();
+  const guest = await browser.newPage({
+    ignoreHTTPSErrors: test.info().project.use.ignoreHTTPSErrors,
+  });
   try {
     await guest.goto(new URL("/login", baseURL).href);
     await signIn(guest, email);
@@ -425,6 +429,7 @@ async function expectNoHorizontalOverflow(page: Page) {
 
 test("gives guests a useful home page and sends signed-in visitors to the dashboard", async ({
   page,
+  browserName,
 }) => {
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto("/");
@@ -436,7 +441,11 @@ test("gives guests a useful home page and sends signed-in visitors to the dashbo
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await page.keyboard.press("Tab");
+  const linkTab =
+    browserName === "webkit" && process.platform === "darwin"
+      ? "Alt+Tab"
+      : "Tab";
+  await page.keyboard.press(linkTab);
   const skip = page.getByRole("link", { name: "К основному содержимому" });
   await expect(skip).toBeFocused();
   await skip.press("Enter");
@@ -458,6 +467,7 @@ test("gives guests a useful home page and sends signed-in visitors to the dashbo
 
 test("keeps navigation and long content usable at 320, 390 and 768 pixels", async ({
   page,
+  browserName,
 }) => {
   const email = await register(page);
   const subjectName = "Длинноеназвание".repeat(7).slice(0, 100);
@@ -504,7 +514,11 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
 
   await trigger.press("Enter");
   await expect(subjectsLink).toBeFocused();
-  await page.keyboard.press("Tab");
+  const linkTab =
+    browserName === "webkit" && process.platform === "darwin"
+      ? "Alt+Tab"
+      : "Tab";
+  await page.keyboard.press(linkTab);
   const dashboardLink = navigation.getByRole("link", { name: "План" });
   await expect(dashboardLink).toBeFocused();
   await dashboardLink.press("Enter");
@@ -753,7 +767,9 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
     dialog.getByRole("button", { name: "Выключить напоминание" }),
   ).toBeHidden();
 
-  const guest = await browser.newPage();
+  const guest = await browser.newPage({
+    ignoreHTTPSErrors: test.info().project.use.ignoreHTTPSErrors,
+  });
   try {
     await guest.goto(new URL(taskUrl, page.url()).href);
     await expect(guest).toHaveURL(/\/login\?/);
