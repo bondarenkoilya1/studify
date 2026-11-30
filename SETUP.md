@@ -172,6 +172,22 @@ In standalone development, `/metrics` defaults to the API listener. Set
 public proxy routes. Docker Compose uses the internal port `9091` for backend
 metrics. The Prometheus UI binds to the host loopback interface.
 
+These Prometheus queries help diagnose the local stack.
+
+| Symptom | PromQL |
+| --- | --- |
+| API or file requests returning server errors | `sum by (route) (rate(studify_requests_total{status=~"5.."}[5m]))` |
+| Slow API routes | `histogram_quantile(0.95, sum by (le,route) (rate(studify_http_request_duration_seconds_bucket[5m])))` |
+| SMTP retries or failed deliveries | `sum by (outcome) (increase(studify_mail_delivery_total{outcome=~"retry\|exhausted\|invalid"}[15m]))` |
+| Worker failures or delayed file cleanup | `sum by (worker,outcome) (increase(studify_worker_outcomes_total{outcome=~"error\|retry"}[15m]))` |
+| Ready or deferred work | `studify_queue_entries` |
+
+`studify_queue_scrape_success` is `0` if the API cannot read the queue counts
+from PostgreSQL within one second. Deferred work includes scheduled retries
+and leased mail jobs. Match `X-Correlation-ID` from a failed HTTP response
+with `correlation_id` in the API log. Metrics use route templates and bounded
+labels.
+
 The API allows 5 seconds to read request headers, 2 minutes to read a request,
 and 3 minutes to write the response. `SIGINT` and `SIGTERM` stop new requests
 and allow up to 30 seconds for active requests to finish.

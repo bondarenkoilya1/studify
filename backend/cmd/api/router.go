@@ -46,13 +46,14 @@ func newRouter(h *Handler, corsOrigins []string, reg *prometheus.Registry, m *Me
 		AllowedOrigins:   corsOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Content-Type"},
-		ExposedHeaders:   []string{"Retry-After"},
+		ExposedHeaders:   []string{"Retry-After", "X-Correlation-ID"},
 		AllowCredentials: true,
 		MaxAge:           300,
 	}))
 	r.Use(middlewares.RequestID)
 	r.Use(middlewares.RequestLogger)
 	r.Use(middlewares.Metrics(m.requestsTotal, m.requestsDuration))
+	r.Use(chiMiddleware.Recoverer)
 	if len(h.Config.TrustedProxyCIDRs) > 0 {
 		r.Use(chiMiddleware.ClientIPFromXFF(h.Config.TrustedProxyCIDRs...))
 	} else {

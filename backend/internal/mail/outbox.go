@@ -27,11 +27,12 @@ const currentReminder = `
 
 var retryDelays = [...]time.Duration{5 * time.Second, 30 * time.Second, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute}
 
-func (s *Service) RunOutbox(ctx context.Context, recordDelivery func(string)) {
+func (s *Service) RunOutbox(ctx context.Context, recordDelivery func(string), recordFailure func()) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		if err := s.deliverBatch(ctx, recordDelivery); err != nil && ctx.Err() == nil {
+			recordFailure()
 			slog.ErrorContext(ctx, "failed to process mail outbox", util.AttrError(err))
 		}
 		select {

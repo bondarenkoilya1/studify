@@ -261,7 +261,7 @@ func runCleanupUntilCount(t *testing.T, ctx context.Context, db *sql.DB, want in
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		subject.NewService(db).RunFileCleanup(workerCtx)
+		subject.NewService(db).RunFileCleanup(workerCtx, func(string) {})
 	}()
 	defer func() { cancel(); <-done }()
 	ticker := time.NewTicker(20 * time.Millisecond)
