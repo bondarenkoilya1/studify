@@ -116,13 +116,14 @@ export function getBrowserSession() {
 }
 
 async function readBody(response: Response): Promise<unknown> {
+  const contentType = response.headers.get("Content-Type") ?? "";
+  if (contentType.startsWith("application/zip")) return response.blob();
+
   const text = await response.text();
 
   if (!text) {
     return undefined;
   }
-
-  const contentType = response.headers.get("Content-Type") ?? "";
 
   return contentType.includes("application/json") ? JSON.parse(text) : text;
 }

@@ -1544,6 +1544,72 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Profile]
+      summary: Permanently delete the authenticated user's account
+      description: Requires the current password. Deletes the account, sessions, owned data and queued mail in one transaction. Locally stored files are queued for removal.
+      operationId: deleteCurrentUser
+      security:
+        - accessCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteAccountRequest'
+      responses:
+        '204':
+          description: Account deleted and authentication cookies cleared.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+
+  /api/users/me/export:
+    get:
+      tags: [Profile]
+      summary: Download the authenticated user's data as a ZIP archive
+      operationId: exportCurrentUser
+      security:
+        - accessCookie: []
+      responses:
+        '200':
+          description: Account data as JSON and locally stored files.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: A file referenced by the export snapshot was unavailable. Retry to take a fresh snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /api/users/me/email:
     patch:
@@ -2054,6 +2120,14 @@ components:
           format: password
           writeOnly: true
           minLength: 1
+
+    DeleteAccountRequest:
+      type: object
+      required: [current_password]
+      properties:
+        current_password:
+          type: string
+          format: password
 
     PasswordRequest:
       type: object

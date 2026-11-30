@@ -2,28 +2,34 @@ package subject
 
 import (
 	"path/filepath"
+	"studify/internal/media"
 	"testing"
 )
 
-func TestCleanupAssetPath(t *testing.T) {
+func TestStoredAssetPath(t *testing.T) {
 	const id = "3ef23fae-32f0-4f21-aae3-f3c697df8ad0"
 	cases := []struct {
-		url         string
-		path        string
-		isThumbnail bool
+		url  string
+		path string
 	}{
-		{filesPublicDir + id + ".pdf", filepath.Join(filesDir, id+".pdf"), false},
-		{filesPublicDir + id + ".txt", filepath.Join(filesDir, id+".txt"), false},
-		{thumbnailsPublicDir + id + ".webp", filepath.Join(thumbnailsDir, id+".webp"), true},
-		{thumbnailsPublicDir + id + ".txt", "", false},
-		{filesPublicDir + "../" + id + ".pdf", "", false},
-		{thumbnailsPublicDir + "other.webp", "", false},
-		{"https://example.com/image.webp", "", false},
+		{filesPublicDir + id + ".pdf", filepath.Join(filesDir, id+".pdf")},
+		{filesPublicDir + id + ".txt", filepath.Join(filesDir, id+".txt")},
+		{thumbnailsPublicDir + id + ".webp", filepath.Join(thumbnailsDir, id+".webp")},
+		{media.AvatarsPublicDir + id + ".webp", filepath.Join(media.AvatarsDir, id+".webp")},
+		{thumbnailsPublicDir + id + ".txt", ""},
+		{filesPublicDir + "../" + id + ".pdf", ""},
+		{media.AvatarsPublicDir + "../" + id + ".webp", ""},
+		{thumbnailsPublicDir + "other.webp", ""},
+		{"https://example.com/image.webp", ""},
 	}
 	for _, tc := range cases {
-		path, isThumbnail := cleanupAssetPath(tc.url)
-		if path != tc.path || isThumbnail != tc.isThumbnail {
-			t.Errorf("cleanupAssetPath(%q) = (%q, %t), want (%q, %t)", tc.url, path, isThumbnail, tc.path, tc.isThumbnail)
+		dir, name, valid := media.StoredAsset(tc.url)
+		var path string
+		if valid {
+			path = filepath.Join(dir, name)
+		}
+		if path != tc.path {
+			t.Errorf("StoredAsset(%q) resolved to %q, want %q", tc.url, path, tc.path)
 		}
 	}
 }

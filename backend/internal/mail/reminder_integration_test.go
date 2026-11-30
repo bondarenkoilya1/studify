@@ -2,16 +2,12 @@ package mail
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,17 +15,15 @@ import (
 	"studify/internal/config"
 	"studify/internal/httpx"
 	"studify/internal/reminder"
+	"studify/internal/testdb"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/stdlib"
 )
 
 func TestCanceledStudyReminderDoesNotRetry(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	db := migratedReminderTestDB(t, ctx)
+	db := testdb.OpenMigrated(t, ctx)
 
 	var userID, taskID, reminderID int64
 	err := db.QueryRowContext(ctx, `
@@ -104,51 +98,6 @@ func TestCanceledStudyReminderDoesNotRetry(t *testing.T) {
 	if !slices.Equal(deliveries, []string{"retry"}) || connections.Load() != 1 {
 		t.Fatalf("canceled reminder reached delivery again: outcomes=%v, connections=%d", deliveries, connections.Load())
 	}
-}
-
-func migratedReminderTestDB(t *testing.T, ctx context.Context) *sql.DB {
-	t.Helper()
-	dsn := os.Getenv("STUDIFY_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("set STUDIFY_TEST_DATABASE_URL to run the PostgreSQL integration test")
-	}
-	connection, err := pgx.ParseConfig(dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	admin := stdlib.OpenDB(*connection)
-	t.Cleanup(func() { _ = admin.Close() })
-	schema := "reminder_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	identifier := pgx.Identifier{schema}.Sanitize()
-	if _, err := admin.ExecContext(ctx, "CREATE SCHEMA "+identifier); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		cleanup, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if _, err := admin.ExecContext(cleanup, "DROP SCHEMA "+identifier+" CASCADE"); err != nil {
-			t.Errorf("drop integration test schema: %v", err)
-		}
-	})
-
-	isolated := connection.Copy()
-	isolated.RuntimeParams["search_path"] = schema
-	db := stdlib.OpenDB(*isolated)
-	t.Cleanup(func() { _ = db.Close() })
-	migrations, err := filepath.Glob("../../migrations/*.up.sql")
-	if err != nil || len(migrations) == 0 {
-		t.Fatalf("find migrations: found=%d, err=%v", len(migrations), err)
-	}
-	for _, migration := range migrations {
-		script, err := os.ReadFile(migration)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := db.ExecContext(ctx, string(script)); err != nil {
-			t.Fatalf("apply %s: %v", migration, err)
-		}
-	}
-	return db
 }
 
 func temporarilyUnavailableSMTP(t *testing.T, ctx context.Context) (*Mailer, *atomic.Int32) {

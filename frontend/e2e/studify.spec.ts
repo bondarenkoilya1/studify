@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import {
   expect,
   test,
@@ -103,6 +104,17 @@ async function signIn(page: Page, email: string, loginPassword = password) {
   await page.getByLabel("Эл. почта", { exact: true }).fill(email);
   await page.getByLabel("Пароль", { exact: true }).fill(loginPassword);
   await page.getByRole("button", { name: "Войти", exact: true }).click();
+}
+
+async function downloadAccountZip(page: Page) {
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Скачать данные", exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("studify-data.zip");
+  const contents = await readFile(await download.path());
+  expect(contents.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 3, 4]));
+  return contents;
 }
 
 async function tabTo(page: Page, target: Locator) {
@@ -1398,6 +1410,16 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
     page.getByRole("heading", { name: "Почта подтверждена" }),
   ).toBeVisible();
 
+  await test.step("download an empty account on a mobile viewport", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/settings/profile");
+    const archive = await downloadAccountZip(page);
+    expect(archive.includes("profile.json")).toBe(true);
+    expect(archive.includes("attachments.json")).toBe(true);
+    expect(archive.includes("assets/files/")).toBe(false);
+    await expectNoHorizontalOverflow(page);
+  });
+
   const subjectResponse = await page.request.post(`${apiUrl}/api/subjects/`, {
     data: {
       name: "Практическая физика",
@@ -1574,6 +1596,94 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
     await expect(
       guest.getByRole("region", { name: "Событие предмета" }),
     ).toBeFocused();
+    await test.step("export and delete the account across browser sessions", async () => {
+      const fixtureBody = "Archive test attachment from Studify";
+      const asset = await page.request.post(
+        `${apiUrl}/api/subjects/${subject}/file`,
+        {
+          multipart: {
+            file: {
+              name: "export.txt",
+              mimeType: "text/plain",
+              buffer: Buffer.from(fixtureBody),
+            },
+          },
+        },
+      );
+      expect(asset.ok()).toBe(true);
+      const { file_url: fileUrl } = await asset.json();
+      expect((await guest.request.get(`${apiUrl}${fileUrl}`)).ok()).toBe(true);
+
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/settings/profile");
+      const archive = await downloadAccountZip(page);
+      expect(archive.includes(`assets${fileUrl.replace("/static", "")}`)).toBe(
+        true,
+      );
+      expect(archive.includes(fixtureBody)).toBe(true);
+
+      const mirror = await page.context().newPage();
+      try {
+        await mirror.goto("/settings/profile");
+        await expect(
+          mirror.getByRole("heading", { name: "Данные аккаунта" }),
+        ).toBeVisible();
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page
+          .getByRole("button", { name: "Удалить аккаунт", exact: true })
+          .click();
+        const removal = page.getByRole("dialog", { name: "Удалить аккаунт?" });
+        await expect(removal).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+        await removal
+          .getByRole("button", { name: "Отмена", exact: true })
+          .click();
+        await expect(removal).toBeHidden();
+
+        await page
+          .getByRole("button", { name: "Удалить аккаунт", exact: true })
+          .click();
+        const currentPassword = removal.getByLabel("Текущий пароль", {
+          exact: true,
+        });
+        const confirm = removal.getByRole("button", {
+          name: "Удалить навсегда",
+        });
+        await currentPassword.fill("wrong password");
+        await confirm.click();
+        await expect(currentPassword).toHaveAccessibleDescription(
+          "Неверный текущий пароль.",
+        );
+
+        const failDelete = (route: Route) =>
+          route.request().method() === "DELETE"
+            ? unavailable(route)
+            : route.fallback();
+        await page.route("**/api/users/me", failDelete);
+        await currentPassword.fill(password);
+        await confirm.click();
+        await expect(removal.getByRole("alert")).toContainText(
+          "произошла ошибка",
+        );
+        await expect(currentPassword).toHaveValue(password);
+        await page.unroute("**/api/users/me", failDelete);
+        await confirm.click();
+
+        await expect(page).toHaveURL(/\/login\/?$/);
+        await expect(mirror).toHaveURL(/\/login\/?$/);
+        expect((await guest.request.get(`${apiUrl}${fileUrl}`)).status()).toBe(
+          401,
+        );
+        expect(
+          (await guest.request.get(`${apiUrl}/api/users/me/export`)).status(),
+        ).toBe(401);
+        await guest.reload();
+        await expect(guest).toHaveURL(/\/login\?/);
+      } finally {
+        await mirror.close();
+      }
+    });
   } finally {
     await guest.close();
   }

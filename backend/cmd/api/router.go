@@ -10,7 +10,6 @@ import (
 	"studify/internal/auth/session"
 	"studify/internal/dashboard"
 	"studify/internal/httpx"
-	"studify/internal/media"
 	"studify/internal/middlewares"
 	"studify/internal/sharedproject"
 	"studify/internal/subject"
@@ -104,7 +103,7 @@ func newRouter(h *Handler, corsOrigins []string, reg *prometheus.Registry, m *Me
 
 	r.Group(func(r chi.Router) {
 		r.Use(validateAuth)
-		registerStaticRoutes(r, h.Subject)
+		registerStaticRoutes(r, h.Subject, h.User)
 	})
 
 	return r
@@ -166,6 +165,8 @@ func registerUserRoutes(r chi.Router, h *user.Handler, limits *middlewares.AuthL
 	r.Route("/users", func(r chi.Router) {
 		r.Route("/me", func(r chi.Router) {
 			r.Get("/", h.GetUser)
+			r.With(limits.ByAccount("account-delete", 5, time.Minute), middlewares.RequireJSON).Delete("/", h.DeleteAccount)
+			r.With(limits.ByAccount("account-export", 3, time.Minute)).Get("/export", h.ExportAccount)
 			r.With(limits.ByAccount("change-email", 5, time.Minute), middlewares.RequireJSON).Patch("/email", h.UpdateEmail)
 			r.With(middlewares.RequireJSON).Patch("/password", h.UpdatePassword)
 
@@ -223,12 +224,9 @@ func registerSessionRoutes(r chi.Router, h *session.Handler) {
 	})
 }
 
-func registerStaticRoutes(r chi.Router, h *subject.Handler) {
+func registerStaticRoutes(r chi.Router, h *subject.Handler, users *user.Handler) {
 	r.Get("/static/files/{filename}", h.DownloadFile)
-	r.Get("/static/users/{filename}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "private, no-store")
-		media.ServeStoredFile(w, r, "data/users", chi.URLParam(r, "filename"))
-	})
+	r.Get("/static/users/{filename}", users.DownloadAvatar)
 	r.Get("/static/thumbnails/{filename}", h.DownloadThumbnail)
 }
 

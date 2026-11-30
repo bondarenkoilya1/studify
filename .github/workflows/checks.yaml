@@ -99,11 +99,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
-      - name: Check cancellation of a queued reminder retry
+      - name: Check account data and queued mail against PostgreSQL
         working-directory: backend
         env:
           STUDIFY_TEST_DATABASE_URL: postgres://studify:fixture-only@127.0.0.1:5432/studify?sslmode=disable
-        run: go test ./internal/mail -run '^TestCanceledStudyReminderDoesNotRetry$' -count=1
+        run: go test ./internal/user ./internal/mail -count=1
       - name: Apply PostgreSQL migrations
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

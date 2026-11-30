@@ -70,6 +70,8 @@ Limits by client IP and by account, email, or challenge apply independently.
 | Verify or complete a password reset | 30 combined per 5 minutes | — |
 | Resend email confirmation | 10 per 15 minutes | 3 per 15 minutes per account |
 | Change email or disable TOTP | — | 5 per minute per account, separately for each operation |
+| Export account data | — | 3 per minute per account |
+| Delete account | — | 5 per minute per account |
 
 Sign-in returns the same `401` response for an unknown email and a wrong
 password.
@@ -277,12 +279,45 @@ These routes do not require authentication.
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/users/me` | Get the current user |
+| `GET` | `/api/users/me/export` | Download the current user's data as a ZIP |
+| `DELETE` | `/api/users/me` | Permanently delete the current user's account |
 | `PATCH` | `/api/users/me/email` | Change the email |
 | `PATCH` | `/api/users/me/password` | Change the password |
 | `POST` | `/api/users/me/avatar` | Upload an avatar |
 | `DELETE` | `/api/users/me/avatar` | Remove the avatar |
 
 `GET /api/users/me` returns the user object shown under [Register](#register).
+
+### Account export
+
+`GET /api/users/me/export` returns `studify-data.zip` with `Cache-Control: no-store`.
+The archive contains `profile.json` and JSON arrays in `subjects.json`,
+`lecturers.json`, `tasks.json`, `reminders.json`, `attachments.json`, and
+`shared_projects.json`. Empty collections are represented as `[]`.
+Locally stored attachments, subject covers, and the avatar are under `assets/`.
+To resolve a stored file URL inside the archive, replace the `/static/` prefix
+with `assets/`. The attachment records preserve the original filename.
+The archive excludes passwords, authentication tokens, TOTP secrets, recovery
+codes, and internal mail payloads.
+
+If a referenced file is unavailable, the server returns `409` with
+`export_file_unavailable`. A new request takes a fresh snapshot.
+
+### Account deletion
+
+Send a JSON object with the current password in `current_password` to
+`DELETE /api/users/me`. A wrong password returns `403` with
+`invalid_current_password`. A successful request returns `204` and clears
+the current browser's authentication cookies.
+
+The account, sessions, recovery codes, tokens, owned records, reminders,
+and queued mail are deleted in one transaction. A failed transaction can be
+retried. Locally stored files become inaccessible once that transaction
+commits. The cleanup worker retries physical removals that fail. SMTP messages
+already accepted by the mail server are outside Studify's control. Backups
+taken before deletion can retain the data until the backups expire or are removed.
+
+### Profile updates
 
 Changing the email requires a verified current address and the current password.
 Either missing verification or a wrong password returns `403`. An invalid or
@@ -705,10 +740,10 @@ Shared project response:
 
 ## Files and monitoring
 
-`GET /static/{path}` requires authentication. Subject attachments under
-`/static/files/` can only be opened by the owner of the subject. Unknown or
-inaccessible attachments return `404`. Avatar and thumbnail links are
-available to signed-in users. The API serves individual files without directory listings.
+`GET /static/{path}` requires authentication. Subject attachments and covers can
+only be opened by the subject owner. Signed-in users can open avatar links
+while a profile references the avatar. Unknown or inaccessible assets return
+`404`. The API serves individual files without directory listings.
 
 `GET /metrics` is on the private metrics listener in production and Docker
 Compose. In standalone development, the default is the API listener.

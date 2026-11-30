@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import { useCurrentUser } from "@/entities/user";
 import { useGetUserSubjectsSuspense } from "@/shared/api";
 import { Button } from "@/shared/ui/button";
+import { quickTaskDraftKey } from "../model/task-draft";
 
 const loadTaskDialog = () => import("./create-task-dialog");
 const CreateTaskDialog = lazy(() =>
@@ -51,7 +52,7 @@ export function QuickTaskButton() {
             key={user.id}
             open={open}
             onOpenChange={setOpen}
-            draftKey={`studify:quick-task:v1:${user.id}`}
+            draftKey={quickTaskDraftKey(user.id)}
           />
         </Suspense>
       )}

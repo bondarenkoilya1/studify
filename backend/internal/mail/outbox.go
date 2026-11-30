@@ -74,7 +74,7 @@ func (s *Service) deliverBatch(ctx context.Context, recordDelivery func(string))
 
 func (s *Service) deliverNext(ctx context.Context, recordDelivery func(string)) (bool, error) {
 	// Lease the job longer than the SMTP timeout without holding a connection during SMTP.
-	var id int64
+	var id, userID int64
 	var attempt int
 	var payload []byte
 	err := s.db.QueryRowContext(ctx, `
@@ -91,8 +91,8 @@ func (s *Service) deliverNext(ctx context.Context, recordDelivery func(string)) 
 		UPDATE mail_outbox m
 		SET next_attempt_at = clock_timestamp() + interval '30 seconds', attempts = attempts + 1
 		FROM job WHERE m.id = job.id
-		RETURNING m.id, m.attempts, m.payload
-	`, len(retryDelays)+1).Scan(&id, &attempt, &payload)
+		RETURNING m.id, m.user_id, m.attempts, m.payload
+	`, len(retryDelays)+1).Scan(&id, &userID, &attempt, &payload)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -107,7 +107,25 @@ func (s *Service) deliverNext(ctx context.Context, recordDelivery func(string)) 
 		slog.ErrorContext(ctx, "unable to read encrypted email", slog.Int64(logMailID, id))
 		return true, s.finish(ctx, id, attempt, "exhausted")
 	}
-	if err := s.mailer.send(ctx, mail.Recipient, mail.Subject, mail.Body); err == nil {
+	// Account deletion locks the same row before cascading to the outbox.
+	// Wait for any SMTP attempt already using the account, and skip a leased
+	// message if the account was removed before delivery started.
+	owner, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return true, fmt.Errorf("begin mail delivery account check: %w", err)
+	}
+	defer func() { _ = owner.Rollback() }()
+	var present int
+	err = owner.QueryRowContext(ctx, `SELECT 1 FROM users WHERE id = $1 FOR KEY SHARE`, userID).Scan(&present)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return true, fmt.Errorf("check mail delivery account: %w", err)
+	}
+	sendErr := s.mailer.send(ctx, mail.Recipient, mail.Subject, mail.Body)
+	_ = owner.Rollback()
+	if sendErr == nil {
 		recordDelivery("accepted")
 		finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer cancel()

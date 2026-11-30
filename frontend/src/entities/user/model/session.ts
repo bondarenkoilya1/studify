@@ -4,6 +4,24 @@ import { currentUserQuery } from "./user-query";
 
 const currentUserHash = hashKey(currentUserQuery.queryKey);
 
+const accountDeletionChannel =
+  typeof BroadcastChannel === "function"
+    ? new BroadcastChannel("studify:account-deleted")
+    : undefined;
+
+export function notifyAccountDeleted(userId: number) {
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- BroadcastChannel is scoped to the same origin.
+  accountDeletionChannel?.postMessage(userId);
+}
+
+export function onAccountDeleted(listener: (userId: number) => void) {
+  accountDeletionChannel?.addEventListener("message", ({ data }) => {
+    if (typeof data === "number" && Number.isSafeInteger(data) && data > 0) {
+      listener(data);
+    }
+  });
+}
+
 /**
  * Replaces the cached session: drops every query that belonged to the previous
  * account and updates the current user in place. The user query is updated

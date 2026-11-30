@@ -18,10 +18,10 @@ import (
 )
 
 const (
-	thumbnailsDir       = "./data/thumbnails/"
-	thumbnailsPublicDir = "/static/thumbnails/"
-	filesDir            = "./data/files/"
-	filesPublicDir      = "/static/files/"
+	thumbnailsDir       = media.ThumbnailsDir
+	thumbnailsPublicDir = media.ThumbnailsPublicDir
+	filesDir            = media.FilesDir
+	filesPublicDir      = media.FilesPublicDir
 )
 
 func (h *Handler) GetSubject(w http.ResponseWriter, r *http.Request) {
