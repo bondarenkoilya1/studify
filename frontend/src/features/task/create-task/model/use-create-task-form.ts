@@ -4,16 +4,29 @@ import { useForm } from "react-hook-form";
 import { formatISO, parseISO } from "date-fns";
 
 import {
+  addSubject,
   addTask,
   getGetTaskQueryKey,
   getGetUserTasksQueryKey,
+  invalidateGetUserSubjects,
   updateTask,
   type Task,
   type TaskUpdateRequest,
 } from "@/shared/api";
 import { getRequestErrorMessage } from "@/shared/api/request-error-message";
+import { invalidateSubjectData } from "@/entities/subject/model/invalidation";
 import { invalidateTaskLists } from "@/entities/task/model/invalidation";
 import { createTaskSchema, type CreateTaskFormValues } from "./schema";
+
+const selectSubjectSchema = createTaskSchema.refine(
+  ({ subject_id }) => subject_id > 0,
+  { path: ["subject_id"], message: "Выберите предмет" },
+);
+const firstSubjectSchema = createTaskSchema.refine(
+  ({ subject_id, new_subject_name }) =>
+    subject_id > 0 || new_subject_name !== "",
+  { path: ["new_subject_name"], message: "Укажите название предмета" },
+);
 
 function dateValue(value: string | null | undefined) {
   return value ? parseISO(value) : null;
@@ -24,10 +37,12 @@ export function useCreateTaskForm(
   task?: Task,
   onSuccess?: () => void,
   draft?: Partial<CreateTaskFormValues>,
+  canAddFirstSubject = false,
 ) {
   const queryClient = useQueryClient();
   const defaults: CreateTaskFormValues = {
     subject_id: subjectId,
+    new_subject_name: "",
     name: task?.name ?? "",
     type: task?.type ?? "other",
     description: task?.description ?? "",
@@ -39,7 +54,9 @@ export function useCreateTaskForm(
     priority: task?.priority ?? "medium",
   };
   const form = useForm<CreateTaskFormValues>({
-    resolver: zodResolver(createTaskSchema),
+    resolver: zodResolver(
+      canAddFirstSubject ? firstSubjectSchema : selectSubjectSchema,
+    ),
     defaultValues: { ...defaults, ...draft },
   });
   const { dirtyFields } = form.formState;
@@ -49,6 +66,8 @@ export function useCreateTaskForm(
     mutationFn: async ({
       scheduled_date,
       deadline_date,
+      new_subject_name,
+      subject_id,
       ...values
     }: CreateTaskFormValues) => {
       const schedule = scheduled_date
@@ -59,8 +78,16 @@ export function useCreateTaskForm(
         : null;
 
       if (!task) {
+        if (subject_id === 0) {
+          const subject = await addSubject({ name: new_subject_name });
+          subject_id = subject.id;
+          // Keep the ID in the form and draft before saving the task. A
+          // failed task save can then reuse the subject on the next attempt.
+          form.setValue("subject_id", subject.id);
+        }
         return addTask({
           ...values,
+          subject_id,
           scheduled_date: schedule,
           deadline_date: deadlineDate,
         });
@@ -81,7 +108,29 @@ export function useCreateTaskForm(
       };
       return updateTask(task.id, changes);
     },
-    onSuccess: async (saved) => {
+    onError: async (error, submitted) => {
+      const triedFirstSubject = submitted.subject_id === 0;
+      const subjectFailed =
+        triedFirstSubject && form.getValues("subject_id") === 0;
+      form.setError("root", {
+        message: getRequestErrorMessage(
+          error,
+          task
+            ? "Не удалось сохранить задачу."
+            : subjectFailed
+              ? "Не удалось создать предмет."
+              : "Не удалось создать задачу.",
+          subjectFailed
+            ? {
+                conflict:
+                  "Предмет с таким названием уже есть. Выберите его в списке.",
+              }
+            : { invalid: "Проверьте поля задачи и даты." },
+        ),
+      });
+      if (triedFirstSubject) await invalidateSubjectData(queryClient);
+    },
+    onSuccess: async (saved, submitted) => {
       queryClient.setQueryData(getGetTaskQueryKey(saved.id), saved);
       if (!task) {
         queryClient.setQueryData<Task[]>(
@@ -90,7 +139,12 @@ export function useCreateTaskForm(
             tasks && [saved, ...tasks.filter(({ id }) => id !== saved.id)],
         );
       }
-      await invalidateTaskLists(queryClient, saved.subject_id);
+      const refresh = invalidateTaskLists(queryClient, saved.subject_id);
+      if (submitted.subject_id === 0) {
+        await Promise.all([refresh, invalidateGetUserSubjects(queryClient)]);
+      } else {
+        await refresh;
+      }
       onSuccess?.();
     },
   });
@@ -103,12 +157,6 @@ export function useCreateTaskForm(
     },
     onSubmit: form.handleSubmit((values) => mutation.mutate(values)),
     isPending: mutation.isPending,
-    error:
-      mutation.error &&
-      getRequestErrorMessage(
-        mutation.error,
-        task ? "Не удалось сохранить задачу." : "Не удалось создать задачу.",
-        { invalid: "Проверьте поля задачи и даты." },
-      ),
+    error: form.formState.errors.root?.message,
   };
 }

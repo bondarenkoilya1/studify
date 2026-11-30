@@ -11,13 +11,14 @@ import (
 	"time"
 )
 
-func (s *Service) RunStudyReminders(ctx context.Context) {
+func (s *Service) RunStudyReminders(ctx context.Context, recordFailure func()) {
 	ticker := time.NewTicker(10 * time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		for range 20 {
 			found, err := s.queueStudyReminder(ctx)
 			if err != nil && ctx.Err() == nil {
+				recordFailure()
 				slog.ErrorContext(ctx, "failed to queue study reminder", util.AttrError(err))
 			}
 			if err != nil || !found {

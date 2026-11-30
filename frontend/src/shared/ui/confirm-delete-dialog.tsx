@@ -40,7 +40,7 @@ export function ConfirmDeleteDialog({
           <Trash2 className="size-6" />
         </div>
         <DialogTitle className="mt-2 text-xl">{title}</DialogTitle>
-        <DialogDescription className="text-sm text-muted-foreground">
+        <DialogDescription className="text-sm wrap-anywhere text-muted-foreground">
           {description}
         </DialogDescription>
       </DialogHeader>

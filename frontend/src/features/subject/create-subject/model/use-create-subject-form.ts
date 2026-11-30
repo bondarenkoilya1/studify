@@ -36,35 +36,35 @@ export function useCreateSubjectForm(
 
   const mutation = useMutation({
     mutationFn: async (values: CreateSubjectFormValues) => {
-      const isUniversity = values.type === "university";
       const data: SubjectCreateRequest = {
         name: values.name,
         note: values.note || null,
         type: values.type,
         scope: values.scope,
-        exam_type: isUniversity ? values.examType : "other",
-        exam_date: isUniversity
-          ? (values.examDate?.toISOString() ?? null)
-          : null,
-        course: values.course ?? null,
-        term: values.term ?? null,
-        lecturers: isUniversity ? values.lecturers : [],
       };
+      const academic =
+        values.type === "university"
+          ? {
+              exam_type: values.examType,
+              exam_date: values.examDate?.toISOString() ?? null,
+              course: values.course ?? null,
+              term: values.term ?? null,
+              lecturers: values.lecturers,
+            }
+          : undefined;
 
-      if (!subject) return addSubject(data);
+      if (!subject)
+        return addSubject({ ...data, exam_type: "other", ...academic });
       const changes: SubjectUpdateRequest = {
         name: dirtyFields.name ? data.name : undefined,
         note: dirtyFields.note ? data.note : undefined,
         type: dirtyFields.type ? data.type : undefined,
         scope: dirtyFields.scope ? data.scope : undefined,
-        exam_type:
-          dirtyFields.examType || dirtyFields.type ? data.exam_type : undefined,
-        exam_date:
-          dirtyFields.examDate || dirtyFields.type ? data.exam_date : undefined,
-        course: dirtyFields.course ? data.course : undefined,
-        term: dirtyFields.term ? data.term : undefined,
-        lecturers:
-          isUniversity && dirtyFields.lecturers ? data.lecturers : undefined,
+        exam_type: dirtyFields.examType ? academic?.exam_type : undefined,
+        exam_date: dirtyFields.examDate ? academic?.exam_date : undefined,
+        course: dirtyFields.course ? academic?.course : undefined,
+        term: dirtyFields.term ? academic?.term : undefined,
+        lecturers: dirtyFields.lecturers ? academic?.lecturers : undefined,
       };
       if (Object.values(changes).every((value) => value === undefined))
         return subject;

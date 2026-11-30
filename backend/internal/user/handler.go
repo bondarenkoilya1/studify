@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	avatarsDir       = "./data/users/"
-	avatarsPublicDir = "/static/users/"
+	avatarsDir       = media.AvatarsDir
+	avatarsPublicDir = media.AvatarsPublicDir
 )
 
 func (h *Handler) GetUser(w http.ResponseWriter, r *http.Request) {

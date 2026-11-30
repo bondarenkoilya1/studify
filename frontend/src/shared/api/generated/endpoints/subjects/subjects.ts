@@ -43,6 +43,7 @@ import type {
 } from "@tanstack/react-query";
 
 import type {
+  AttachmentQuota,
   BadRequestResponse,
   Error,
   FileUploadResponse,
@@ -1974,3 +1975,412 @@ export const useUploadSubjectFile = <
 > => {
   return useMutation(getUploadSubjectFileMutationOptions(options), queryClient);
 };
+export const getDeleteSubjectFileUrl = (id: number, fileId: number) => {
+  return `/api/subjects/${id}/files/${fileId}`;
+};
+
+/**
+ * Removes an attachment from a subject owned by the authenticated user and frees its quota.
+ * @summary Delete a subject attachment
+ */
+export const deleteSubjectFile = async (
+  id: number,
+  fileId: number,
+  options?: Parameters<typeof fetcher>[1],
+): Promise<void> => {
+  return fetcher<void>(getDeleteSubjectFileUrl(id, fileId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteSubjectFileMutationKey = () =>
+  ["deleteSubjectFile"] as const;
+
+export const getDeleteSubjectFileMutationOptions = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | NotFoundResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteSubjectFile>>,
+    TError,
+    DeleteSubjectFileMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof fetcher>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteSubjectFile>>,
+  TError,
+  DeleteSubjectFileMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteSubjectFileMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteSubjectFile>>,
+    DeleteSubjectFileMutationVariables
+  > = (props) => {
+    const { id, fileId } = props ?? {};
+
+    return deleteSubjectFile(id, fileId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteSubjectFileMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteSubjectFile>>
+>;
+
+export type DeleteSubjectFileMutationError = ErrorType<
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | NotFoundResponse
+  | InternalErrorResponse
+>;
+export type DeleteSubjectFileMutationVariables = { id: number; fileId: number };
+
+/**
+ * @summary Delete a subject attachment
+ */
+export const useDeleteSubjectFile = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | NotFoundResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteSubjectFile>>,
+      TError,
+      DeleteSubjectFileMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteSubjectFile>>,
+  TError,
+  DeleteSubjectFileMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteSubjectFileMutationOptions(options), queryClient);
+};
+export const getGetAttachmentQuotaUrl = () => {
+  return `/api/subjects/attachment-quota`;
+};
+
+/**
+ * @summary Get attachment usage and limits for the account
+ */
+export const getAttachmentQuota = async (
+  options?: Parameters<typeof fetcher>[1],
+): Promise<AttachmentQuota> => {
+  return fetcher<AttachmentQuota>(getGetAttachmentQuotaUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetAttachmentQuotaQueryKey = () => {
+  return [`/api/subjects/attachment-quota`] as const;
+};
+
+export const getGetAttachmentQuotaQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAttachmentQuota>>,
+  TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getAttachmentQuota>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof fetcher>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAttachmentQuotaQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAttachmentQuota>>
+  > = () => getAttachmentQuota(requestOptions);
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getAttachmentQuota>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetAttachmentQuotaQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAttachmentQuota>>
+>;
+export type GetAttachmentQuotaQueryError = ErrorType<
+  UnauthorizedResponse | InternalErrorResponse
+>;
+
+export function useGetAttachmentQuota<
+  TData = Awaited<ReturnType<typeof getAttachmentQuota>>,
+  TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAttachmentQuota>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAttachmentQuota>>,
+          TError,
+          Awaited<ReturnType<typeof getAttachmentQuota>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAttachmentQuota<
+  TData = Awaited<ReturnType<typeof getAttachmentQuota>>,
+  TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAttachmentQuota>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAttachmentQuota>>,
+          TError,
+          Awaited<ReturnType<typeof getAttachmentQuota>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAttachmentQuota<
+  TData = Awaited<ReturnType<typeof getAttachmentQuota>>,
+  TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAttachmentQuota>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Get attachment usage and limits for the account
+ */
+
+export function useGetAttachmentQuota<
+  TData = Awaited<ReturnType<typeof getAttachmentQuota>>,
+  TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getAttachmentQuota>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAttachmentQuotaQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+/**
+ * @summary Invalidates the {@link useGetAttachmentQuota} query
+ */
+export const invalidateGetAttachmentQuota = async (
+  queryClient: QueryClient,
+  options?: InvalidateOptions,
+): Promise<QueryClient> => {
+  await queryClient.invalidateQueries(
+    { queryKey: getGetAttachmentQuotaQueryKey() },
+    options,
+  );
+
+  return queryClient;
+};
+
+export const getGetAttachmentQuotaSuspenseQueryOptions = <
+  TData = Awaited<ReturnType<typeof getAttachmentQuota>>,
+  TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
+>(options?: {
+  query?: Partial<
+    UseSuspenseQueryOptions<
+      Awaited<ReturnType<typeof getAttachmentQuota>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof fetcher>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetAttachmentQuotaQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getAttachmentQuota>>
+  > = () => getAttachmentQuota(requestOptions);
+
+  return queryOptionsBuilder({
+    queryKey,
+    ...queryOptions,
+    queryFn: queryOptions?.queryFn ?? queryFn,
+  }) as UseSuspenseQueryOptions<
+    Awaited<ReturnType<typeof getAttachmentQuota>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> } & {
+    throwOnError?: ((this: never, error: TError) => boolean) & {
+      readonly __inferenceOnly: never;
+    };
+  };
+};
+
+export type GetAttachmentQuotaSuspenseQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getAttachmentQuota>>
+>;
+export type GetAttachmentQuotaSuspenseQueryError = ErrorType<
+  UnauthorizedResponse | InternalErrorResponse
+>;
+
+export function useGetAttachmentQuotaSuspense<
+  TData = Awaited<ReturnType<typeof getAttachmentQuota>>,
+  TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
+>(
+  options: {
+    query: Partial<
+      UseSuspenseQueryOptions<
+        Awaited<ReturnType<typeof getAttachmentQuota>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): UseSuspenseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAttachmentQuotaSuspense<
+  TData = Awaited<ReturnType<typeof getAttachmentQuota>>,
+  TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseSuspenseQueryOptions<
+        Awaited<ReturnType<typeof getAttachmentQuota>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): UseSuspenseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetAttachmentQuotaSuspense<
+  TData = Awaited<ReturnType<typeof getAttachmentQuota>>,
+  TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseSuspenseQueryOptions<
+        Awaited<ReturnType<typeof getAttachmentQuota>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): UseSuspenseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Get attachment usage and limits for the account
+ */
+
+export function useGetAttachmentQuotaSuspense<
+  TData = Awaited<ReturnType<typeof getAttachmentQuota>>,
+  TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
+>(
+  options?: {
+    query?: Partial<
+      UseSuspenseQueryOptions<
+        Awaited<ReturnType<typeof getAttachmentQuota>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): UseSuspenseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetAttachmentQuotaSuspenseQueryOptions(options);
+
+  const query = useSuspenseQuery(
+    queryOptions,
+    queryClient,
+  ) as UseSuspenseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}

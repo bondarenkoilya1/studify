@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useTransition } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, useTransition } from "react";
 import {
   getGetStudyPlanQueryOptions,
+  invalidateGetStudyPlan,
   useGetStudyPlanSuspense,
 } from "@/shared/api";
 import { Button } from "@/shared/ui/button";
@@ -11,6 +13,7 @@ import { getStudyPlan } from "@/widgets/dashboard/model/study-plan";
 import { PlanSection } from "@/widgets/dashboard/ui/study-plan";
 
 const overduePageSize = 10;
+const laterPageSize = 20;
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const firstPage = { time_zone: timeZone, overdue_offset: 0 };
 
@@ -22,7 +25,9 @@ export const Route = createFileRoute("/_protected/dashboard")({
 });
 
 function DashboardPage() {
+  const queryClient = useQueryClient();
   const [offset, setOffset] = useState(0);
+  const [laterLimit, setLaterLimit] = useState(laterPageSize);
   const [paging, startPaging] = useTransition();
   const { data } = useGetStudyPlanSuspense({
     ...firstPage,
@@ -31,7 +36,44 @@ function DashboardPage() {
   const subjectNames = new Map(
     data.subjects.map((subject) => [subject.id, subject.name]),
   );
-  const plan = getStudyPlan(data.tasks, new Date(data.as_of));
+  const asOf = new Date(data.as_of);
+  const snapshotDay = asOf.toDateString();
+  const plan = getStudyPlan(data.tasks, asOf);
+  const emptyPlan = data.total_tasks === 0;
+  const allLaterVisible = laterLimit >= plan.later.length;
+
+  useEffect(() => {
+    let checkedDay = snapshotDay;
+    let midnightTimer: number | undefined;
+
+    function syncDay() {
+      window.clearTimeout(midnightTimer);
+      const now = new Date();
+      const today = now.toDateString();
+      if (today !== checkedDay) {
+        checkedDay = today;
+        void invalidateGetStudyPlan(queryClient);
+      }
+      const nextMidnight = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + 1,
+      );
+      midnightTimer = window.setTimeout(
+        syncDay,
+        nextMidnight.getTime() - now.getTime(),
+      );
+    }
+
+    syncDay();
+    window.addEventListener("focus", syncDay);
+    document.addEventListener("visibilitychange", syncDay);
+    return () => {
+      window.clearTimeout(midnightTimer);
+      window.removeEventListener("focus", syncDay);
+      document.removeEventListener("visibilitychange", syncDay);
+    };
+  }, [queryClient, snapshotDay]);
 
   function changePage(next: number) {
     startPaging(() => setOffset(next));
@@ -46,10 +88,26 @@ function DashboardPage() {
             {formatStudyDate(plan.weekStart)} — {formatStudyDate(plan.weekEnd)}
           </p>
         </div>
-        <QuickTaskButton />
+        <div
+          className={
+            emptyPlan
+              ? "w-full space-y-4 rounded-2xl border bg-card p-5 sm:p-6"
+              : undefined
+          }
+        >
+          {emptyPlan && (
+            <div>
+              <h2 className="text-lg font-semibold">Добавьте первую задачу</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Укажите предмет и срок сдачи, чтобы увидеть задачу в плане.
+              </p>
+            </div>
+          )}
+          <QuickTaskButton subjects={data.subjects} />
+        </div>
       </header>
 
-      <div className="space-y-3">
+      <div className="space-y-3" hidden={emptyPlan}>
         <PlanSection
           id="plan-overdue"
           title="Просрочено"
@@ -111,18 +169,46 @@ function DashboardPage() {
           <PlanSection
             id="plan-later"
             title="Позже и без даты"
-            tasks={plan.later}
+            tasks={
+              allLaterVisible ? plan.later : plan.later.slice(0, laterLimit)
+            }
             subjectNames={subjectNames}
-          />
+          >
+            {plan.later.length > laterPageSize && (
+              <div className="flex flex-wrap items-center gap-2 border-t px-4 py-3 sm:px-5">
+                <span
+                  className="text-sm text-muted-foreground"
+                  aria-live="polite"
+                >
+                  Показано {Math.min(laterLimit, plan.later.length)} из{" "}
+                  {plan.later.length}
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="ml-auto min-h-10"
+                  onClick={() =>
+                    setLaterLimit((limit) =>
+                      allLaterVisible ? laterPageSize : limit + laterPageSize,
+                    )
+                  }
+                >
+                  {allLaterVisible ? "Свернуть" : "Показать ещё"}
+                </Button>
+              </div>
+            )}
+          </PlanSection>
         )}
       </div>
 
-      <DashboardStats
-        subjectCount={data.subjects.length}
-        total={data.total_tasks}
-        completed={data.total_completed_tasks}
-        ongoing={data.total_ongoing_tasks}
-      />
+      {!emptyPlan && (
+        <DashboardStats
+          subjectCount={data.subjects.length}
+          total={data.total_tasks}
+          completed={data.total_completed_tasks}
+          ongoing={data.total_ongoing_tasks}
+        />
+      )}
     </div>
   );
 }

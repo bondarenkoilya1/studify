@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   getGetSubjectQueryKey,
   getGetSubjectTasksQueryKey,
+  invalidateGetAttachmentQuota,
   invalidateGetUserTasks,
   useDeleteSubject as useDeleteSubjectMutation,
 } from "@/shared/api";
@@ -21,6 +22,7 @@ export function useDeleteSubject() {
         await Promise.all([
           invalidateSubjectData(queryClient),
           invalidateGetUserTasks(queryClient),
+          invalidateGetAttachmentQuota(queryClient),
         ]);
       },
       onError: (error) =>

@@ -22,6 +22,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	slogctx "github.com/veqryn/slog-context"
 
 	"studify/internal/auth"
 	"studify/internal/auth/mfa"
@@ -77,6 +78,7 @@ type Metrics struct {
 	requestsTotal    *prometheus.CounterVec
 	requestsDuration *prometheus.HistogramVec
 	mailDelivery     *prometheus.CounterVec
+	workerOutcomes   *prometheus.CounterVec
 }
 
 func run() error {
@@ -98,11 +100,23 @@ func run() error {
 
 	cleanupCtx, cancelCleanup := context.WithCancel(context.Background())
 	var cleanup sync.WaitGroup
-	cleanup.Go(func() { app.subjects.RunFileCleanup(cleanupCtx) })
-	cleanup.Go(func() { token.RunCleanup(cleanupCtx, app.db) })
-	cleanup.Go(func() { app.mail.RunStudyReminders(cleanupCtx) })
 	cleanup.Go(func() {
-		app.mail.RunOutbox(cleanupCtx, func(outcome string) { m.mailDelivery.WithLabelValues(outcome).Inc() })
+		app.subjects.RunFileCleanup(cleanupCtx, func(outcome string) {
+			m.workerOutcomes.WithLabelValues("file_cleanup", outcome).Inc()
+		})
+	})
+	cleanup.Go(func() { token.RunCleanup(cleanupCtx, app.db) })
+	cleanup.Go(func() {
+		app.mail.RunStudyReminders(cleanupCtx, func() {
+			m.workerOutcomes.WithLabelValues("reminder_scheduler", "error").Inc()
+		})
+	})
+	cleanup.Go(func() {
+		app.mail.RunOutbox(cleanupCtx, func(outcome string) {
+			m.mailDelivery.WithLabelValues(outcome).Inc()
+		}, func() {
+			m.workerOutcomes.WithLabelValues("mail_outbox", "error").Inc()
+		})
 	})
 	defer func() {
 		cancelCleanup()
@@ -123,6 +137,7 @@ func newApplication(ctx context.Context, cfg *config.Config, reg *prometheus.Reg
 	if err != nil {
 		return nil, err
 	}
+	reg.MustRegister(newQueueMetrics(db))
 
 	// Services
 	mailer := mail.NewMailer(cfg.SMTPAddr, cfg.MailFrom, cfg.SMTPUsername, cfg.SMTPPassword)
@@ -242,7 +257,7 @@ func initLogger(production bool) {
 		})
 	}
 
-	slog.SetDefault(slog.New(h))
+	slog.SetDefault(slog.New(slogctx.NewHandler(h, nil)))
 }
 
 func initPrometheus() (*prometheus.Registry, *Metrics) {
@@ -256,7 +271,7 @@ func initPrometheus() (*prometheus.Registry, *Metrics) {
 }
 
 func newMetrics(reg prometheus.Registerer) *Metrics {
-	return &Metrics{
+	m := &Metrics{
 		requestsTotal: promauto.With(reg).NewCounterVec(
 			prometheus.CounterOpts{
 				Name: "studify_requests_total",
@@ -271,6 +286,13 @@ func newMetrics(reg prometheus.Registerer) *Metrics {
 			},
 			[]string{"outcome"},
 		),
+		workerOutcomes: promauto.With(reg).NewCounterVec(
+			prometheus.CounterOpts{
+				Name: "studify_worker_outcomes_total",
+				Help: "Background worker outcomes after processing queued work",
+			},
+			[]string{"worker", "outcome"},
+		),
 		requestsDuration: promauto.With(reg).NewHistogramVec(
 			prometheus.HistogramOpts{
 				Name:    "studify_http_request_duration_seconds",
@@ -280,4 +302,13 @@ func newMetrics(reg prometheus.Registerer) *Metrics {
 			[]string{"method", "route"},
 		),
 	}
+	for _, outcome := range []string{"accepted", "retry", "exhausted", "invalid"} {
+		m.mailDelivery.WithLabelValues(outcome)
+	}
+	for _, outcome := range []string{"removed", "skipped", "retry", "error"} {
+		m.workerOutcomes.WithLabelValues("file_cleanup", outcome)
+	}
+	m.workerOutcomes.WithLabelValues("mail_outbox", "error")
+	m.workerOutcomes.WithLabelValues("reminder_scheduler", "error")
+	return m
 }

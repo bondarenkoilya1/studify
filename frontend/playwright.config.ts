@@ -2,6 +2,16 @@ import { defineConfig } from "@playwright/test";
 
 const webUrl = new URL(process.env.E2E_WEB_URL ?? "http://localhost:5173");
 const apiUrl = process.env.E2E_API_URL ?? "http://localhost:8080";
+const existingServer = process.env.E2E_EXISTING_SERVER === "1";
+const ignoreHTTPSErrors = process.env.E2E_ALLOW_LOCAL_CA === "1";
+if (
+  ignoreHTTPSErrors &&
+  (webUrl.protocol !== "https:" ||
+    !["localhost", "127.0.0.1", "[::1]"].includes(webUrl.hostname) ||
+    new URL(apiUrl).origin !== webUrl.origin)
+) {
+  throw new Error("E2E_ALLOW_LOCAL_CA requires a single HTTPS loopback origin");
+}
 
 export default defineConfig({
   testDir: "./e2e",
@@ -9,14 +19,17 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL: webUrl.origin,
-    browserName: "chromium",
+    browserName: process.env.E2E_BROWSER === "webkit" ? "webkit" : "chromium",
+    ignoreHTTPSErrors,
     timezoneId: "UTC",
     trace: "retain-on-failure",
   },
-  webServer: {
-    command: `bun run dev --host 127.0.0.1 --port ${webUrl.port || 5173} --strictPort`,
-    env: { VITE_API_URL: apiUrl },
-    url: webUrl.origin,
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: existingServer
+    ? undefined
+    : {
+        command: `bun run dev --host 127.0.0.1 --port ${webUrl.port || 5173} --strictPort`,
+        env: { VITE_API_URL: apiUrl },
+        url: webUrl.origin,
+        reuseExistingServer: !process.env.CI,
+      },
 });

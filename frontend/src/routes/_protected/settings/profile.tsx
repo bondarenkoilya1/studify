@@ -1,6 +1,7 @@
 import { Card } from "@/shared/ui/card";
 import { createFileRoute } from "@tanstack/react-router";
 import { useCurrentUser } from "@/entities/user";
+import { AccountDataSection } from "@/features/profile/account-data/account-data-section";
 import { ChangeEmailSection } from "@/features/profile/change-email";
 import { EmailVerificationSection } from "@/features/profile/resend-email-confirmation";
 
@@ -36,6 +37,8 @@ function RouteComponent() {
           <ChangeEmailSection />
           <div className="border-t" />
           <EmailVerificationSection />
+          <div className="border-t" />
+          <AccountDataSection key={data.id} userId={data.id} />
         </div>
       </Card>
     </div>

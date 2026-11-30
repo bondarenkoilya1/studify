@@ -1,7 +1,7 @@
 import { useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useQueryErrorResetBoundary } from "@tanstack/react-query";
 import { LoaderCircle, TriangleAlert, WifiOff } from "lucide-react";
-import { NetworkError } from "@/shared/api";
+import { NetworkError, SessionRefreshError } from "@/shared/api";
 import { Button } from "@/shared/ui/button";
 
 export function PageLoader() {
@@ -36,9 +36,12 @@ export function RequestError({
 }) {
   const isNetworkError = error instanceof NetworkError;
   const Icon = isNetworkError ? WifiOff : TriangleAlert;
-  const message = isNetworkError
-    ? "Не удалось связаться с сервером. Проверьте подключение и попробуйте ещё раз."
-    : "Что-то пошло не так. Попробуйте ещё раз.";
+  const message =
+    error instanceof SessionRefreshError
+      ? error.message
+      : isNetworkError
+        ? "Не удалось связаться с сервером. Проверьте подключение и попробуйте ещё раз."
+        : "Что-то пошло не так. Попробуйте ещё раз.";
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center">

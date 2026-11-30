@@ -1,4 +1,5 @@
 import { publicEnv } from "@/shared/config";
+import type { AuthSession } from "./generated/model/authSession";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -37,6 +38,21 @@ export class UnauthorizedError extends ApiError {
 export const isUnauthorizedError = (error: unknown) =>
   error instanceof ApiError && error.status === 401;
 
+export class SessionRefreshError extends ApiError {
+  constructor(cause: unknown) {
+    super(
+      cause instanceof ApiError ? cause.status : 0,
+      "Не удалось обновить сессию. Попробуйте ещё раз.",
+      cause instanceof ApiError ? cause.retryAfter : undefined,
+    );
+    this.name = "SessionRefreshError";
+    this.cause = cause;
+  }
+}
+
+const SESSION_URL = "/api/auth/session";
+const ROTATION_RETRY_DELAYS = [100, 250, 500, 1_000];
+
 // Public auth routes answer 401 for wrong credentials or expired challenges,
 // not for an expired session, so they must not trigger a refresh.
 const NO_REFRESH_PREFIXES = [
@@ -45,34 +61,69 @@ const NO_REFRESH_PREFIXES = [
   "/api/auth/refresh",
   "/api/auth/logout",
   "/api/auth/reset-password",
-  "/api/auth/session",
+  SESSION_URL,
 ];
 
-let refreshPromise: Promise<boolean> | null = null;
+let browserSessionRequest: Promise<AuthSession> | undefined;
 
-function refreshSession(): Promise<boolean> {
-  // Concurrent 401s share one refresh request.
-  refreshPromise ??= fetch(`${publicEnv.apiBaseUrl}/api/auth/refresh`, {
-    method: "POST",
+function send(url: string, options?: RequestInit) {
+  return fetch(`${publicEnv.apiBaseUrl}${url}`, {
+    ...options,
     credentials: "include",
-  })
-    .then((response) => response.ok)
-    .catch(() => false)
+  }).catch((error: unknown) => {
+    // A cancelled caller must not lose the original AbortError.
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    throw new NetworkError();
+  });
+}
+
+async function requestBrowserSession(attempt = 0): Promise<AuthSession> {
+  const response = await send(SESSION_URL);
+  if (!response.ok) {
+    const error = await toError(response);
+    const delay = ROTATION_RETRY_DELAYS[attempt];
+    if (
+      error.status === 409 &&
+      error.code === "session_already_refreshed" &&
+      delay !== undefined
+    ) {
+      // The winning tab may still be receiving the replacement cookies.
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      return requestBrowserSession(attempt + 1);
+    }
+    throw error;
+  }
+
+  const session = (await readBody(response)) as AuthSession | undefined;
+  if (session?.authenticated === false) return { authenticated: false };
+  if (session?.authenticated === true && session.user) return session;
+  throw new Error("Invalid browser session response");
+}
+
+export function getBrowserSession() {
+  // The route guard and concurrent API requests share one session check.
+  browserSessionRequest ??= requestBrowserSession()
+    .catch((error: unknown) => {
+      throw new SessionRefreshError(error);
+    })
     .finally(() => {
-      refreshPromise = null;
+      browserSessionRequest = undefined;
     });
 
-  return refreshPromise;
+  return browserSessionRequest;
 }
 
 async function readBody(response: Response): Promise<unknown> {
+  const contentType = response.headers.get("Content-Type") ?? "";
+  if (contentType.startsWith("application/zip")) return response.blob();
+
   const text = await response.text();
 
   if (!text) {
     return undefined;
   }
-
-  const contentType = response.headers.get("Content-Type") ?? "";
 
   return contentType.includes("application/json") ? JSON.parse(text) : text;
 }
@@ -117,37 +168,35 @@ export async function fetcher<T>(
   url: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const send = () =>
-    fetch(`${publicEnv.apiBaseUrl}${url}`, {
-      ...options,
-      credentials: "include",
-    }).catch((error: unknown) => {
-      // Aborts come from React Query cancelling the request; keep them as is.
-      if (error instanceof DOMException && error.name === "AbortError") {
-        throw error;
-      }
+  const response = await send(url, options);
+  if (response.ok) return (await readBody(response)) as T;
 
-      throw new NetworkError();
-    });
-
-  let response = await send();
-
-  const canRefresh = !NO_REFRESH_PREFIXES.some(
-    (prefix) =>
-      url === prefix ||
-      url.startsWith(`${prefix}/`) ||
-      url.startsWith(`${prefix}?`),
-  );
-
-  if (response.status === 401 && canRefresh && (await refreshSession())) {
-    response = await send();
+  const error = await toError(response);
+  const requiresSession =
+    error.status === 401 && error.code === "session_required";
+  if (
+    !requiresSession ||
+    NO_REFRESH_PREFIXES.some(
+      (prefix) =>
+        url === prefix ||
+        url.startsWith(`${prefix}/`) ||
+        url.startsWith(`${prefix}?`),
+    )
+  ) {
+    throw error;
   }
 
-  if (!response.ok) {
-    throw await toError(response);
-  }
+  const session = await getBrowserSession();
+  if (!session.authenticated) throw error;
 
-  return (await readBody(response)) as T;
+  const retry = await send(url, options);
+  if (retry.ok) return (await readBody(retry)) as T;
+
+  const retryError = await toError(retry);
+  if (retryError.status === 401 && retryError.code === "session_required") {
+    throw new SessionRefreshError(retryError);
+  }
+  throw retryError;
 }
 
 // Every failed request is thrown as ApiError, whatever the spec declares.

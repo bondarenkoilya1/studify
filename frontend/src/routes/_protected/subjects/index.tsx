@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 
 import {
   getGetUserSubjectsQueryOptions,
@@ -7,7 +7,18 @@ import {
 } from "@/shared/api";
 import { Button } from "@/shared/ui/button";
 import { SubjectList } from "@/widgets/subjects-list";
-import { CreateSubjectDialog } from "@/features/subject/create-subject/ui/create-subject-dialog";
+
+const CreateSubjectDialog = lazy(() =>
+  import("@/features/subject/create-subject/ui/create-subject-dialog").then(
+    (module) => ({ default: module.CreateSubjectDialog }),
+  ),
+);
+
+const loadingSubjectForm = (
+  <span role="status" className="sr-only">
+    Открываем форму предмета…
+  </span>
+);
 
 type SubjectFilter = "all" | "university" | "personal";
 
@@ -25,7 +36,7 @@ export const Route = createFileRoute("/_protected/subjects/")({
 function SubjectsPage() {
   const { data } = useGetUserSubjectsSuspense();
 
-  const [isCreateSubjectOpen, setIsCreateSubjectOpen] = useState(false);
+  const [isCreateSubjectOpen, setIsCreateSubjectOpen] = useState<boolean>();
   const [selectedType, setSelectedType] = useState<SubjectFilter>("all");
 
   const filteredSubjects = useMemo(() => {
@@ -101,10 +112,14 @@ function SubjectsPage() {
 
       <SubjectList subjects={filteredSubjects} filtered={data.length > 0} />
 
-      <CreateSubjectDialog
-        open={isCreateSubjectOpen}
-        onOpenChange={setIsCreateSubjectOpen}
-      />
+      {isCreateSubjectOpen !== undefined && (
+        <Suspense fallback={loadingSubjectForm}>
+          <CreateSubjectDialog
+            open={isCreateSubjectOpen}
+            onOpenChange={setIsCreateSubjectOpen}
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

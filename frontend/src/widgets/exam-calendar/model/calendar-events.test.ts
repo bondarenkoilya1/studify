@@ -1,6 +1,25 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "@/shared/api";
 import { taskToCalendarEvents } from "./calendar-events";
+import { initialCalendar } from "./calendar-range";
+
+describe("initialCalendar", () => {
+  it("uses seven local dates in the mobile list", () => {
+    expect(
+      initialCalendar(new Date(2026, 10, 30, 23, 59), true).range,
+    ).toMatchObject({
+      start_date: "2026-11-30",
+      end_date: "2026-12-07",
+    });
+  });
+
+  it("requests the Monday-aligned grid including dates outside the month", () => {
+    expect(initialCalendar(new Date(2026, 10, 30), false).range).toMatchObject({
+      start_date: "2026-10-26",
+      end_date: "2026-12-07",
+    });
+  });
+});
 
 const fixture = {
   id: 1,

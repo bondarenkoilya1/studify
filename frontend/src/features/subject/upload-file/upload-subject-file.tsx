@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Upload } from "lucide-react";
-import { invalidateGetSubject, useUploadSubjectFile } from "@/shared/api";
+import { invalidateSubjectAttachments } from "@/entities/subject/model/invalidation";
+import { useUploadSubjectFile } from "@/shared/api";
 import { getRequestErrorMessage } from "@/shared/api/request-error-message";
 import { Button } from "@/shared/ui/button";
 import { toast } from "@/shared/ui/sonner";
@@ -10,12 +11,13 @@ const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
 export function UploadSubjectFile({ subjectId }: { subjectId: number }) {
   const input = useRef<HTMLInputElement>(null);
+  const errorId = useId();
   const [error, setError] = useState("");
   const queryClient = useQueryClient();
   const upload = useUploadSubjectFile({
     mutation: {
       onSuccess: async () => {
-        await invalidateGetSubject(queryClient, subjectId);
+        await invalidateSubjectAttachments(queryClient, subjectId);
         toast.success("Файл добавлен");
       },
       onError: (err) =>
@@ -25,7 +27,7 @@ export function UploadSubjectFile({ subjectId }: { subjectId: number }) {
             unsupported: "Можно загрузить только PDF или TXT.",
             tooLarge: "Размер файла не должен превышать 50 МиБ.",
             conflict:
-              "Достигнут лимит вложений аккаунта. Можно хранить до 100 файлов общим объёмом до 500 МиБ.",
+              "Достигнут лимит вложений аккаунта. Удалите один из файлов и попробуйте ещё раз.",
           }),
         ),
     },
@@ -36,6 +38,8 @@ export function UploadSubjectFile({ subjectId }: { subjectId: number }) {
       <input
         ref={input}
         type="file"
+        name="file"
+        aria-label="Файл для загрузки"
         accept=".pdf,.txt,application/pdf,text/plain"
         hidden
         onChange={(event) => {
@@ -59,13 +63,17 @@ export function UploadSubjectFile({ subjectId }: { subjectId: number }) {
         variant="outline"
         size="sm"
         disabled={upload.isPending}
+        focusableWhenDisabled
+        aria-busy={upload.isPending}
+        aria-describedby={error ? errorId : undefined}
+        className="aria-disabled:cursor-wait aria-disabled:opacity-60"
         onClick={() => input.current?.click()}
       >
-        <Upload />
+        <Upload aria-hidden="true" />
         {upload.isPending ? "Загружаем…" : "Добавить файл"}
       </Button>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-destructive">
+        <p id={errorId} role="alert" className="mt-2 text-sm text-destructive">
           {error}
         </p>
       )}

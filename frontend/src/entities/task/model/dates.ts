@@ -1,4 +1,9 @@
-import { differenceInCalendarDays, isValid, parseISO } from "date-fns";
+import {
+  differenceInCalendarDays,
+  endOfDay,
+  isValid,
+  parseISO,
+} from "date-fns";
 import type { Task } from "@/shared/api";
 import { formatStudyDate } from "@/shared/lib/study-date";
 
@@ -19,6 +24,21 @@ export function isTaskDeadlineOverdue(
   return deadline.allDay
     ? differenceInCalendarDays(deadline.date, now) < 0
     : deadline.date < now;
+}
+
+export function sortTasksByDeadline(tasks: Task[]) {
+  return tasks
+    .map((task) => {
+      const deadline = getTaskDeadline(task);
+      const dueAt = deadline
+        ? (deadline.allDay ? endOfDay(deadline.date) : deadline.date).getTime()
+        : Infinity;
+      return { task, dueAt };
+    })
+    .toSorted((first, second) =>
+      first.dueAt === second.dueAt ? 0 : first.dueAt - second.dueAt,
+    )
+    .map(({ task }) => task);
 }
 
 export function formatTaskDeadline(

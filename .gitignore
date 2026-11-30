@@ -9,3 +9,5 @@ backend/data
 ai
 
 future_ci.yaml
+.env.staging
+.env.staging.*

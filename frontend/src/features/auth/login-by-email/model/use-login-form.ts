@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
+import type { SubjectTaskView } from "@/entities/task/model/filters";
 import { startSession } from "@/entities/user";
 import {
   type ApiError,
@@ -45,11 +46,13 @@ export function useLoginForm({
   subjectId,
   taskId,
   subjectEvent,
+  subjectView,
 }: {
   confirmToken?: string;
   subjectId?: number;
   taskId?: number;
   subjectEvent?: boolean;
+  subjectView?: SubjectTaskView;
 }) {
   const [method, setMethod] = useState<LoginMfaMethod>("totp");
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
@@ -80,7 +83,7 @@ export function useLoginForm({
       await navigate({
         to: "/subjects/$id",
         params: { id: subjectId },
-        search: { task: taskId, event: subjectEvent },
+        search: { task: taskId, event: subjectEvent, ...subjectView },
         replace: true,
       });
       return;

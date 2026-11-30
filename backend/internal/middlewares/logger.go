@@ -6,27 +6,10 @@ import (
 	"studify/internal/util"
 	"time"
 
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/google/uuid"
 	slogctx "github.com/veqryn/slog-context"
 )
-
-type responseWriter struct {
-	http.ResponseWriter
-	statusCode int
-}
-
-func (w *responseWriter) WriteHeader(code int) {
-	w.statusCode = code
-	w.ResponseWriter.WriteHeader(code)
-}
-
-func (w *responseWriter) Write(body []byte) (int, error) {
-	if w.statusCode == 0 {
-		w.WriteHeader(http.StatusOK)
-	}
-
-	return w.ResponseWriter.Write(body)
-}
 
 const correlationHeader = "X-Correlation-ID"
 
@@ -54,11 +37,11 @@ func RequestLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 
-		rw := &responseWriter{ResponseWriter: w}
+		rw := chimiddleware.NewWrapResponseWriter(w, r.ProtoMajor)
 
 		next.ServeHTTP(rw, r)
 
-		status := rw.statusCode
+		status := rw.Status()
 		if status == 0 {
 			status = http.StatusOK
 		}

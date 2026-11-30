@@ -33,6 +33,15 @@ export default defineConfig({
           // an unmounting observer cancel the loader's fetch with CancelledError.
           signal: false,
         },
+        operations: {
+          exportCurrentUser: {
+            query: {
+              useQuery: false,
+              useSuspenseQuery: false,
+              useInvalidate: false,
+            },
+          },
+        },
       },
     },
   },

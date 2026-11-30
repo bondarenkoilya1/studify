@@ -19,6 +19,7 @@
  * OpenAPI spec version: 1.0.0
  */
 
+export * from "./attachmentQuota";
 export * from "./authSession";
 export * from "./avatarUploadResponse";
 export * from "./badRequestResponse";
@@ -32,6 +33,7 @@ export * from "./credentialsBody";
 export * from "./currentPasswordRequest";
 export * from "./dashboardStatus";
 export * from "./dashboardTask";
+export * from "./deleteAccountRequest";
 export * from "./emailAlreadyVerifiedResponse";
 export * from "./emailRequest";
 export * from "./error";

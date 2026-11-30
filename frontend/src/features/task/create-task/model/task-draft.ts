@@ -2,6 +2,9 @@ import { formatISO, isValid, parseISO } from "date-fns";
 import { z } from "zod";
 import { createTaskSchema, type CreateTaskFormValues } from "./schema";
 
+export const quickTaskDraftKey = (userId: number) =>
+  `studify:quick-task:v1:${userId}`;
+
 const draftDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)

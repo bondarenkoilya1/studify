@@ -8,27 +8,27 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
+	"studify/internal/media"
 	"studify/internal/util"
-
-	"github.com/google/uuid"
 )
 
-// RunFileCleanup removes files queued by committed deletions, including cascades.
-func (s *Service) RunFileCleanup(ctx context.Context) {
+// RunFileCleanup removes locally stored assets queued by committed deletions.
+func (s *Service) RunFileCleanup(ctx context.Context, recordOutcome func(string)) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		for range 100 {
-			found, err := s.cleanNextFile(ctx)
+			outcome, err := s.cleanNextFile(ctx)
 			if err != nil && ctx.Err() == nil {
-				slog.ErrorContext(ctx, "failed to process subject file cleanup", util.AttrError(err))
+				recordOutcome("error")
+				slog.ErrorContext(ctx, "failed to process file cleanup", util.AttrError(err))
 			}
-			if err != nil || !found {
+			if err != nil || outcome == "" {
 				break
 			}
+			recordOutcome(outcome)
 		}
 		select {
 		case <-ctx.Done():
@@ -38,10 +38,10 @@ func (s *Service) RunFileCleanup(ctx context.Context) {
 	}
 }
 
-func (s *Service) cleanNextFile(ctx context.Context) (bool, error) {
+func (s *Service) cleanNextFile(ctx context.Context) (string, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -50,60 +50,45 @@ func (s *Service) cleanNextFile(ctx context.Context) (bool, error) {
 		WHERE retry_after <= now() ORDER BY retry_after, path
 		LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&url)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return "", nil
 	}
 	if err != nil {
-		return false, err
+		return "", err
 	}
 
-	path, isThumbnail := cleanupAssetPath(url)
-	if isThumbnail {
+	dir, filename, valid := media.StoredAsset(url)
+	if valid && dir != media.FilesDir {
 		var inUse bool
 		err = tx.QueryRowContext(ctx, `SELECT EXISTS (
 			SELECT 1 FROM subjects WHERE thumbnail_url = $1
+			UNION ALL SELECT 1 FROM users WHERE avatar_url = $1
 		)`, url).Scan(&inUse)
 		if err != nil {
-			return false, err
+			return "", err
 		}
-		if inUse {
-			path = ""
-		}
+		valid = !inUse
 	}
 
 	query := `DELETE FROM subject_file_cleanup WHERE path = $1`
-	if path != "" {
+	outcome := "skipped"
+	if valid {
+		outcome = "removed"
+		path := filepath.Join(dir, filename)
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			slog.ErrorContext(ctx, "failed to remove deleted subject asset",
+			slog.ErrorContext(ctx, "failed to remove deleted asset",
 				util.AttrPath(path),
 				util.AttrError(err),
 			)
 			query = `UPDATE subject_file_cleanup SET retry_after = now() + interval '1 minute' WHERE path = $1`
+			outcome = "retry"
 		}
 	}
 	if _, err := tx.ExecContext(ctx, query, url); err != nil {
-		return false, fmt.Errorf("update subject file cleanup queue: %w", err)
+		return "", fmt.Errorf("update file cleanup queue: %w", err)
 	}
 
-	return true, tx.Commit()
-}
-
-func cleanupAssetPath(url string) (path string, isThumbnail bool) {
-	dir := filesDir
-	filename, found := strings.CutPrefix(url, filesPublicDir)
-	if !found {
-		filename, found = strings.CutPrefix(url, thumbnailsPublicDir)
-		if !found {
-			return "", false
-		}
-		dir, isThumbnail = thumbnailsDir, true
+	if err := tx.Commit(); err != nil {
+		return "", err
 	}
-	ext := filepath.Ext(filename)
-	if isThumbnail && ext != ".webp" || !isThumbnail && ext != ".pdf" && ext != ".txt" {
-		return "", false
-	}
-	id, err := uuid.Parse(strings.TrimSuffix(filename, ext))
-	if err != nil || filename != id.String()+ext {
-		return "", false
-	}
-	return filepath.Join(dir, filename), isThumbnail
+	return outcome, nil
 }

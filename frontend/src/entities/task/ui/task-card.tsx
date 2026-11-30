@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatStudyDate } from "@/shared/lib/study-date";
 import { Calendar, ChevronDown, Clock, Flag } from "lucide-react";
 import type { Task } from "@/shared/api";
@@ -21,7 +21,6 @@ export function TaskCard({
   highlighted = false,
   children,
 }: TaskCardProps) {
-  const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const cardRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -34,10 +33,6 @@ export function TaskCard({
   const deadline = formatTaskDeadline(task);
 
   const priorityChip = PRIORITY_CHIP[task.priority];
-
-  const hasLongDescription = Boolean(
-    task.description && task.description.length > 140,
-  );
 
   const scheduled = task.scheduled_date ?? task.scheduled_at;
 
@@ -68,42 +63,10 @@ export function TaskCard({
       </div>
 
       {task.description && (
-        <div className="mt-1.5">
-          <p
-            className={`
-              text-[13.5px]
-              leading-relaxed
-              wrap-anywhere text-muted-foreground
-              ${descriptionExpanded ? "" : "line-clamp-2"}
-            `}
-          >
-            {task.description}
-          </p>
-
-          {hasLongDescription && (
-            <button
-              type="button"
-              onClick={() => setDescriptionExpanded((expanded) => !expanded)}
-              aria-expanded={descriptionExpanded}
-              className="
-                mt-1
-                flex min-h-8 items-center gap-1
-                text-[12px] font-medium
-                text-muted-foreground
-                transition-colors
-                hover:text-foreground
-              "
-            >
-              {descriptionExpanded ? "Свернуть" : "Подробнее"}
-
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform duration-200 ${
-                  descriptionExpanded ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-          )}
-        </div>
+        <TaskDescription
+          id={`task-description-${task.id}`}
+          text={task.description}
+        />
       )}
 
       {scheduled && (
@@ -155,5 +118,59 @@ export function TaskCard({
       </div>
       {children}
     </article>
+  );
+}
+
+function TaskDescription({ id, text }: { id: string; text: string }) {
+  const paragraphRef = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [overflows, setOverflows] = useState(false);
+
+  useLayoutEffect(() => {
+    const paragraph = paragraphRef.current;
+    if (!paragraph) return;
+
+    function measure() {
+      if (!paragraph || paragraphRef.current !== paragraph) return;
+      const lineHeight = Number.parseFloat(
+        getComputedStyle(paragraph).lineHeight,
+      );
+      setOverflows(paragraph.scrollHeight > Math.ceil(lineHeight * 2));
+    }
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(paragraph);
+    void document.fonts.ready.then(measure);
+    return () => observer.disconnect();
+  }, [text]);
+
+  return (
+    <div className="mt-1.5">
+      <p
+        ref={paragraphRef}
+        id={id}
+        className={`text-[13.5px] leading-relaxed wrap-anywhere text-muted-foreground ${
+          expanded && overflows ? "" : "line-clamp-2"
+        }`}
+      >
+        {text}
+      </p>
+      {overflows && (
+        <button
+          type="button"
+          aria-controls={id}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          className="mt-1 flex min-h-8 items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {expanded ? "Свернуть" : "Подробнее"}
+          <ChevronDown
+            aria-hidden="true"
+            className={`size-3.5 motion-safe:transition-transform ${expanded ? "rotate-180" : ""}`}
+          />
+        </button>
+      )}
+    </div>
   );
 }

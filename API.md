@@ -70,6 +70,8 @@ Limits by client IP and by account, email, or challenge apply independently.
 | Verify or complete a password reset | 30 combined per 5 minutes | — |
 | Resend email confirmation | 10 per 15 minutes | 3 per 15 minutes per account |
 | Change email or disable TOTP | — | 5 per minute per account, separately for each operation |
+| Export account data | — | 3 per minute per account |
+| Delete account | — | 5 per minute per account |
 
 Sign-in returns the same `401` response for an unknown email and a wrong
 password.
@@ -277,12 +279,45 @@ These routes do not require authentication.
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/users/me` | Get the current user |
+| `GET` | `/api/users/me/export` | Download the current user's data as a ZIP |
+| `DELETE` | `/api/users/me` | Permanently delete the current user's account |
 | `PATCH` | `/api/users/me/email` | Change the email |
 | `PATCH` | `/api/users/me/password` | Change the password |
 | `POST` | `/api/users/me/avatar` | Upload an avatar |
 | `DELETE` | `/api/users/me/avatar` | Remove the avatar |
 
 `GET /api/users/me` returns the user object shown under [Register](#register).
+
+### Account export
+
+`GET /api/users/me/export` returns `studify-data.zip` with `Cache-Control: no-store`.
+The archive contains `profile.json` and JSON arrays in `subjects.json`,
+`lecturers.json`, `tasks.json`, `reminders.json`, `attachments.json`, and
+`shared_projects.json`. Empty collections are represented as `[]`.
+Locally stored attachments, subject covers, and the avatar are under `assets/`.
+To resolve a stored file URL inside the archive, replace the `/static/` prefix
+with `assets/`. The attachment records preserve the original filename.
+The archive excludes passwords, authentication tokens, TOTP secrets, recovery
+codes, and internal mail payloads.
+
+If a referenced file is unavailable, the server returns `409` with
+`export_file_unavailable`. A new request takes a fresh snapshot.
+
+### Account deletion
+
+Send a JSON object with the current password in `current_password` to
+`DELETE /api/users/me`. A wrong password returns `403` with
+`invalid_current_password`. A successful request returns `204` and clears
+the current browser's authentication cookies.
+
+The account, sessions, recovery codes, tokens, owned records, reminders,
+and queued mail are deleted in one transaction. A failed transaction can be
+retried. Locally stored files become inaccessible once that transaction
+commits. The cleanup worker retries physical removals that fail. SMTP messages
+already accepted by the mail server are outside Studify's control. Backups
+taken before deletion can retain the data until the backups expire or are removed.
+
+### Profile updates
 
 Changing the email requires a verified current address and the current password.
 Either missing verification or a wrong password returns `403`. An invalid or
@@ -456,6 +491,8 @@ For subjects, they use the event date. Use `DELETE` to turn the reminder off.
 | `GET` | `/api/subjects/{id}/tasks` | List the subject's tasks |
 | `POST` | `/api/subjects/{id}/thumbnail` | Upload a thumbnail image |
 | `POST` | `/api/subjects/{id}/file` | Attach a PDF or text file |
+| `DELETE` | `/api/subjects/{id}/files/{fileId}` | Remove one attachment from a subject |
+| `GET` | `/api/subjects/attachment-quota` | Get the account's attachment usage and limits |
 
 Deleting a subject queues its attachments and thumbnail for removal after the
 database transaction commits. Thumbnails still used by another subject are kept.
@@ -478,6 +515,7 @@ Subject response:
   "thumbnail_url": "/static/thumbnails/1d9c94a6-8f8a-45ad-a0ec-692123f8c7dd.webp",
   "files": [
     {
+      "id": 7,
       "name": "lecture-1.pdf",
       "url": "/static/files/9b1e6f2a-0c3d-4e5f-8a7b-6c5d4e3f2a1b.pdf",
       "size_bytes": "182734",
@@ -529,6 +567,11 @@ to clear `exam_date`, `note`, `course`, or `term`. Supplying `lecturers`
 replaces the full ordered list. An empty array or `null` clears the list.
 `PUT` retains the current lecturers.
 
+A `PATCH` containing only `type` keeps the current course, semester, lecturers,
+and subject event. Saving a personal subject through the form sends its common
+fields. The saved academic details are available when the subject is switched
+back to university.
+
 ### Thumbnail
 
 Send the raw image bytes as the body, as for the user avatar. The limits and
@@ -557,6 +600,12 @@ inaccessible subject returns `404`, an oversized upload returns `413`, and an
 unsupported file type returns `415`. Each account can store up to 100
 attachments totaling 500 MiB. Exceeding either quota returns `409` with
 `attachment_quota_exceeded`. Downloads require subject ownership.
+
+Use the attachment `id` from the subject's `files` to delete it. A successful
+deletion returns `204`, frees the quota, and queues the file for removal from
+disk. A missing attachment, wrong subject, or inaccessible subject returns `404`.
+The quota endpoint returns `used_files`, `used_bytes`, `max_files`, and `max_bytes`
+for all subjects owned by the authenticated user.
 
 ## Tasks
 
@@ -691,10 +740,10 @@ Shared project response:
 
 ## Files and monitoring
 
-`GET /static/{path}` requires authentication. Subject attachments under
-`/static/files/` can only be opened by the owner of the subject. Unknown or
-inaccessible attachments return `404`. Avatar and thumbnail links are
-available to signed-in users. The API serves individual files without directory listings.
+`GET /static/{path}` requires authentication. Subject attachments and covers can
+only be opened by the subject owner. Signed-in users can open avatar links
+while a profile references the avatar. Unknown or inaccessible assets return
+`404`. The API serves individual files without directory listings.
 
 `GET /metrics` is on the private metrics listener in production and Docker
 Compose. In standalone development, the default is the API listener.

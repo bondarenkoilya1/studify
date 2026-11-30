@@ -20,6 +20,8 @@
  */
 
 export interface SubjectFile {
+  /** Attachment identifier within the subject. */
+  id: number;
   /** Original file name. */
   name: string;
   url: string;

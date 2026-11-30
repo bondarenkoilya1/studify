@@ -76,7 +76,7 @@ func getLecturersBySubjectID(ctx context.Context, db internal.DBTX, subjectID in
 
 func getFilesBySubjectID(ctx context.Context, db internal.DBTX, subjectID int64) ([]File, error) {
 	rows, err := db.QueryContext(ctx,
-		`SELECT path, original_name, mime_type, size_bytes FROM subjects_files WHERE subject_id = $1 ORDER BY id;`,
+		`SELECT id, path, original_name, mime_type, size_bytes FROM subjects_files WHERE subject_id = $1 ORDER BY id;`,
 		subjectID,
 	)
 	if err != nil {
@@ -87,7 +87,7 @@ func getFilesBySubjectID(ctx context.Context, db internal.DBTX, subjectID int64)
 	var files []File
 	for rows.Next() {
 		var f File
-		if err := rows.Scan(&f.Url, &f.OriginalName, &f.ContentType, &f.SizeBytes); err != nil {
+		if err := rows.Scan(&f.ID, &f.Url, &f.OriginalName, &f.ContentType, &f.SizeBytes); err != nil {
 			return nil, fmt.Errorf("scan file: %w", err)
 		}
 		files = append(files, f)
@@ -379,6 +379,27 @@ func subjectFileBelongsToUser(ctx context.Context, db internal.DBTX, path string
 	var belongs bool
 	err := db.QueryRowContext(ctx, query, path, userID).Scan(&belongs)
 	return belongs, err
+}
+
+func deleteSubjectFile(ctx context.Context, db internal.DBTX, userID, subjectID, fileID int64) error {
+	// The database trigger queues physical removal in the same transaction.
+	var deletedID int64
+	if err := db.QueryRowContext(ctx, `
+		DELETE FROM subjects_files f USING subjects s
+		WHERE f.id = $1 AND f.subject_id = $2 AND s.id = f.subject_id AND s.user_id = $3
+		RETURNING f.id
+	`, fileID, subjectID, userID).Scan(&deletedID); err != nil {
+		return fmt.Errorf("delete subject file: %w", err)
+	}
+	return nil
+}
+
+func getAttachmentUsage(ctx context.Context, db internal.DBTX, userID int64) (count, bytes int64, err error) {
+	err = db.QueryRowContext(ctx, `
+		SELECT COUNT(*), COALESCE(SUM(f.size_bytes), 0)
+		FROM subjects_files f JOIN subjects s ON s.id = f.subject_id WHERE s.user_id = $1
+	`, userID).Scan(&count, &bytes)
+	return count, bytes, err
 }
 
 func normalizeUniqueSubjectError(err error) error {

@@ -1,8 +1,9 @@
 import { lazy, Suspense, useState } from "react";
 import { Plus } from "lucide-react";
 import { useCurrentUser } from "@/entities/user";
-import { useGetUserSubjectsSuspense } from "@/shared/api";
+import type { StudyPlanSubjectsItem } from "@/shared/api";
 import { Button } from "@/shared/ui/button";
+import { quickTaskDraftKey } from "../model/task-draft";
 
 const loadTaskDialog = () => import("./create-task-dialog");
 const CreateTaskDialog = lazy(() =>
@@ -17,16 +18,11 @@ const loadingForm = (
   </span>
 );
 
-function QuickTaskDialog(props: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  draftKey: string;
+export function QuickTaskButton({
+  subjects,
+}: {
+  subjects: StudyPlanSubjectsItem[];
 }) {
-  const { data: subjects } = useGetUserSubjectsSuspense();
-  return <CreateTaskDialog {...props} subjects={subjects} />;
-}
-
-export function QuickTaskButton() {
   const { data: user } = useCurrentUser();
   const [open, setOpen] = useState<boolean>();
 
@@ -47,11 +43,12 @@ export function QuickTaskButton() {
       </Button>
       {open !== undefined && (
         <Suspense fallback={loadingForm}>
-          <QuickTaskDialog
+          <CreateTaskDialog
             key={user.id}
             open={open}
             onOpenChange={setOpen}
-            draftKey={`studify:quick-task:v1:${user.id}`}
+            draftKey={quickTaskDraftKey(user.id)}
+            subjects={subjects}
           />
         </Suspense>
       )}

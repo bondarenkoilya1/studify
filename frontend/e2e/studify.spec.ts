@@ -1,9 +1,12 @@
 import { createHmac, randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import {
   expect,
   test,
   type APIRequestContext,
+  type Locator,
   type Page,
+  type Route,
 } from "@playwright/test";
 
 const mailpit = process.env.E2E_MAILPIT_URL ?? "http://localhost:8025";
@@ -15,23 +18,133 @@ interface MailSummary {
   To: Array<{ Address: string }>;
 }
 
-async function register(page: Page) {
+function respondWithJSON(route: Route, json: unknown, status = 200) {
+  const origin = route.request().headers().origin;
+  return route.fulfill({
+    status,
+    headers: origin
+      ? {
+          "access-control-allow-origin": origin,
+          "access-control-allow-credentials": "true",
+        }
+      : undefined,
+    json,
+  });
+}
+
+function unavailable(route: Route) {
+  return respondWithJSON(route, { message: "temporarily unavailable" }, 503);
+}
+
+async function expectImageRestoredAfterFailure(
+  page: Page,
+  control: Locator,
+  uploadEndpoint: string,
+  storedImagePath: RegExp,
+) {
+  const savedImage = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQrGsAAAHjASC2S35aAAAAAElFTkSuQmCC",
+    "base64",
+  );
+  const replacement = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4XeQCAAPtAaIsFHaoAAAAAElFTkSuQmCC",
+    "base64",
+  );
+  const input = control.locator('input[type="file"]');
+  const image = control.locator("img");
+  await input.setInputFiles({
+    name: "saved.png",
+    mimeType: "image/png",
+    buffer: savedImage,
+  });
+  await expect(image).toHaveAttribute("src", storedImagePath);
+  await expect(input).toBeEnabled();
+  const original = await image.getAttribute("src");
+  if (!original) throw new Error("The saved image has no source URL");
+
+  let finishUpload!: () => void;
+  const uploading = new Promise<void>((resolve) => {
+    finishUpload = resolve;
+  });
+  const failAfterPreview = async (route: Route) => {
+    await uploading;
+    await unavailable(route);
+  };
+  await page.route(uploadEndpoint, failAfterPreview);
+  try {
+    await input.setInputFiles({
+      name: "replacement.png",
+      mimeType: "image/png",
+      buffer: replacement,
+    });
+    await expect(image).toHaveAttribute("src", /^blob:/);
+  } finally {
+    finishUpload();
+  }
+  await expect(image).toHaveAttribute("src", original);
+  await expect
+    .poll(() =>
+      image.evaluate((element: HTMLImageElement) => element.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await page.unroute(uploadEndpoint, failAfterPreview);
+}
+
+async function register(page: Page, { fromHome = false } = {}) {
   const email = `studify-${randomUUID()}@example.com`;
-  await page.goto("/register");
+  if (fromHome) {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Начать", exact: true }).click();
+  } else {
+    await page.goto("/register");
+  }
   await page.getByLabel("Эл. почта", { exact: true }).fill(email);
   await page.getByLabel("Пароль", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  await expect(page).toHaveURL(/\/subjects\/?$/);
+  await expect(page).toHaveURL(/\/dashboard\/?$/);
   return email;
 }
 
-async function signIn(page: Page, email: string) {
+async function signIn(page: Page, email: string, loginPassword = password) {
   await page.getByLabel("Эл. почта", { exact: true }).fill(email);
-  await page.getByLabel("Пароль", { exact: true }).fill(password);
+  await page.getByLabel("Пароль", { exact: true }).fill(loginPassword);
   await page.getByRole("button", { name: "Войти", exact: true }).click();
 }
 
-async function confirmationLink(request: APIRequestContext, email: string) {
+async function downloadAccountZip(page: Page) {
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Скачать данные", exact: true }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("studify-data.zip");
+  const contents = await readFile(await download.path());
+  expect(contents.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 3, 4]));
+  return contents;
+}
+
+async function tabTo(page: Page, target: Locator) {
+  const tabKey =
+    test.info().project.use.browserName === "webkit" &&
+    process.platform === "darwin"
+      ? "Alt+Tab"
+      : "Tab";
+  await expect(target).toBeVisible();
+  /* oxlint-disable eslint/no-await-in-loop -- Each keystroke advances the same page's focus. */
+  for (let step = 0; step < 40; step++) {
+    if (await target.evaluate((element) => element === document.activeElement))
+      return;
+    await page.keyboard.press(tabKey);
+  }
+  /* oxlint-enable eslint/no-await-in-loop */
+  await expect(target).toBeFocused();
+}
+
+async function emailLink(
+  request: APIRequestContext,
+  email: string,
+  path: "confirm" | "reset-password",
+) {
+  const linkPattern = new RegExp(`https?://[^\\s<]+/${path}\\?token=[\\w-]+`);
   let link: string | undefined;
   await expect
     .poll(
@@ -48,17 +161,21 @@ async function confirmationLink(request: APIRequestContext, email: string) {
         );
         if (!emailResponse.ok()) return false;
         const { Text }: { Text: string } = await emailResponse.json();
-        link = Text.match(/https?:\/\/[^\s<]+\/confirm\?token=[\w-]+/)?.[0];
+        link = Text.match(linkPattern)?.[0];
         return Boolean(link);
       },
       {
-        message: "Mailpit received a confirmation link for the test account",
+        message: `Mailpit received a ${path} link for the test account`,
         timeout: 15_000,
       },
     )
     .toBe(true);
-  if (!link) throw new Error("Confirmation link missing from Mailpit message");
+  if (!link) throw new Error(`${path} link missing from Mailpit message`);
   return link;
+}
+
+function confirmationLink(request: APIRequestContext, email: string) {
+  return emailLink(request, email, "confirm");
 }
 
 function currentAuthenticatorCode(secret: string) {
@@ -88,7 +205,7 @@ function currentAuthenticatorCode(secret: string) {
   ).padStart(6, "0");
 }
 
-test("registers, then confirms the email after signing in from the link", async ({
+test("confirms an email from a guest tab and resets the password from a signed-in tab", async ({
   page,
   browser,
   request,
@@ -96,7 +213,9 @@ test("registers, then confirms the email after signing in from the link", async 
   const email = await register(page);
   const link = await confirmationLink(request, email);
 
-  const guest = await browser.newPage();
+  const guest = await browser.newPage({
+    ignoreHTTPSErrors: test.info().project.use.ignoreHTTPSErrors,
+  });
   try {
     await guest.goto(link);
     await expect(guest).toHaveURL(/\/login\?/);
@@ -109,6 +228,63 @@ test("registers, then confirms the email after signing in from the link", async 
     expect(await session.json()).toMatchObject({
       user: { email, is_email_verified: true },
     });
+
+    const resetRequest = await request.post(
+      `${apiUrl}/api/auth/reset-password/request`,
+      { data: { email } },
+    );
+    expect(resetRequest.ok()).toBe(true);
+    const resetLink = await emailLink(request, email, "reset-password");
+    const verifyEndpoint = "**/api/auth/reset-password/verify";
+    await page.route(verifyEndpoint, (route) => route.abort());
+
+    await page.goto(resetLink);
+    await expect(page).toHaveURL(/\/reset-password\/?$/);
+    await expect(
+      page.getByText("Не удалось связаться с сервером.", {
+        exact: false,
+      }),
+    ).toBeVisible();
+
+    const retry = page.getByRole("button", { name: "Повторить" });
+    await page.unroute(verifyEndpoint);
+    await page.route(verifyEndpoint, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, status: 503 });
+    });
+    await retry.click();
+    await expect(
+      page.getByText("Что-то пошло не так. Попробуйте ещё раз."),
+    ).toBeVisible();
+    await page.unroute(verifyEndpoint);
+    await retry.click();
+
+    const newPassword = "StudifyUpdatedPassword123";
+    await page.getByLabel("Новый пароль", { exact: true }).fill(newPassword);
+    await page
+      .getByLabel("Повторите пароль", { exact: true })
+      .fill(newPassword);
+    await page.getByRole("button", { name: "Сменить пароль" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Пароль изменён" }),
+    ).toBeVisible();
+
+    const revokedSession = await guest.request.get(
+      `${apiUrl}/api/auth/session`,
+    );
+    expect(await revokedSession.json()).toMatchObject({ authenticated: false });
+    await guest.goto(resetLink);
+    await expect(
+      guest.getByRole("heading", { name: "Ссылка недействительна" }),
+    ).toBeVisible();
+    await expect(guest.getByRole("button", { name: "Повторить" })).toHaveCount(
+      0,
+    );
+
+    await page.getByRole("link", { name: "Войти в аккаунт" }).click();
+    await expect(page).toHaveURL(/\/login\/?$/);
+    await signIn(page, email, newPassword);
+    await expect(page).toHaveURL(/\/subjects\/?$/);
   } finally {
     await guest.close();
   }
@@ -153,7 +329,9 @@ test("enables 2FA and completes the next login with an authenticator code", asyn
     }),
   ).toBeVisible();
 
-  const guest = await browser.newPage();
+  const guest = await browser.newPage({
+    ignoreHTTPSErrors: test.info().project.use.ignoreHTTPSErrors,
+  });
   try {
     await guest.goto(new URL("/login", baseURL).href);
     await signIn(guest, email);
@@ -174,6 +352,10 @@ test("shows work and deadline days in the current month and opens the task", asy
   page,
 }) => {
   await register(page);
+  await page
+    .getByRole("navigation", { name: "Разделы Studify" })
+    .getByRole("link", { name: "Предметы", exact: true })
+    .click();
   const subjectName = "Лабораторные по физике";
   const taskName = "Подготовить отчёт";
   const now = new Date();
@@ -317,6 +499,147 @@ test("shows work and deadline days in the current month and opens the task", asy
   await expect(deadlineLink).toHaveCount(0);
 });
 
+test("refreshes Today and Overdue at local midnight without navigating", async ({
+  page,
+}) => {
+  const before = new Date("2026-12-07T23:59:59Z");
+  const after = new Date("2026-12-08T00:00:00Z");
+  await page.clock.install({ time: new Date("2026-12-07T23:59:00Z") });
+  await page.clock.pauseAt(before);
+  await page.route("**/api/auth/session", (route) =>
+    respondWithJSON(route, {
+      authenticated: true,
+      user: { id: 1, email: "midnight@example.com" },
+    }),
+  );
+
+  const taskBase = {
+    status: "not_completed",
+    subject_id: 1,
+    scheduled_at: null,
+    deadline: null,
+    estimated_time: null,
+  };
+  const dueBefore = {
+    ...taskBase,
+    id: 1,
+    name: "Срок до полуночи",
+    deadline_date: "2026-12-07",
+  };
+  const dueAfter = {
+    ...taskBase,
+    id: 2,
+    name: "Задача нового дня",
+    deadline_date: "2026-12-08",
+  };
+  let serverTime = before;
+  let refreshes = 0;
+  await page.route(
+    (url) => url.pathname === "/api/dashboard/plan",
+    (route) => {
+      refreshes++;
+      const overdue =
+        serverTime === before
+          ? []
+          : serverTime === after
+            ? [dueBefore]
+            : [dueBefore, dueAfter];
+      return respondWithJSON(route, {
+        subjects: [{ id: 1, name: "Математика" }],
+        tasks: [dueBefore, dueAfter].filter((task) => !overdue.includes(task)),
+        overdue_tasks: overdue,
+        overdue_total: overdue.length,
+        total_tasks: 2,
+        total_completed_tasks: 0,
+        total_ongoing_tasks: 0,
+        as_of: serverTime.toISOString(),
+      });
+    },
+  );
+
+  await page.goto("/dashboard");
+  const today = page.getByRole("region", { name: "Сегодня", exact: true });
+  const overdue = page.getByRole("region", { name: "Просрочено", exact: true });
+  await expect(
+    today.getByRole("link", { name: /Срок до полуночи/ }),
+  ).toBeVisible();
+  await expect(overdue.getByRole("link")).toHaveCount(0);
+  expect(refreshes).toBe(1);
+
+  serverTime = after;
+  await page.clock.runFor(1_100);
+  await expect.poll(() => refreshes).toBe(2);
+  await page.clock.resume();
+  await expect(
+    today.getByRole("link", { name: /Задача нового дня/ }),
+  ).toBeVisible();
+  await expect(
+    today.getByRole("link", { name: /Срок до полуночи/ }),
+  ).toHaveCount(0);
+  await expect(
+    overdue.getByRole("link", { name: /Срок до полуночи/ }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard\/?$/);
+
+  serverTime = new Date("2026-12-09T10:00:00Z");
+  await page.clock.setSystemTime(serverTime);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange")),
+  );
+  await expect(
+    overdue.getByRole("link", { name: /Задача нового дня/ }),
+  ).toBeVisible();
+  await expect(today.getByRole("link")).toHaveCount(0);
+});
+
+test("shows a long backlog in batches and keeps the disclosure focused", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/session", (route) =>
+    respondWithJSON(route, {
+      authenticated: true,
+      user: { id: 1, email: "plan@example.test" },
+    }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/dashboard/plan",
+    (route) =>
+      respondWithJSON(route, {
+        subjects: [{ id: 1, name: "Математика" }],
+        tasks: Array.from({ length: 45 }, (_, index) => ({
+          id: index + 1,
+          subject_id: 1,
+          name: `Задание ${index + 1}`,
+          status: "not_completed",
+        })),
+        overdue_tasks: [],
+        overdue_total: 0,
+        total_tasks: 45,
+        total_completed_tasks: 0,
+        total_ongoing_tasks: 0,
+        as_of: new Date().toISOString(),
+      }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard");
+  const later = page.getByRole("region", { name: "Позже и без даты" });
+  const tasks = later.getByRole("link");
+  const more = later.getByRole("button", { name: "Показать ещё" });
+  await expect(tasks).toHaveCount(20);
+  await expect(later).toContainText("Показано 20 из 45");
+  await more.focus();
+  await more.press("Enter");
+  await expect(tasks).toHaveCount(40);
+  await more.press("Enter");
+  await expect(tasks).toHaveCount(45);
+  await expect(tasks.last()).toHaveAttribute("href", "/subjects/1?task=45");
+  const collapse = later.getByRole("button", { name: "Свернуть" });
+  await expect(collapse).toBeFocused();
+  await collapse.press("Enter");
+  await expect(tasks).toHaveCount(20);
+  await expect(more).toBeFocused();
+});
+
 test("classifies calendar dates in the requested zone and retains legacy instants", async ({
   page,
 }) => {
@@ -423,8 +746,10 @@ async function expectNoHorizontalOverflow(page: Page) {
   ).toBeLessThanOrEqual(viewportWidth);
 }
 
-test("gives guests a useful home page and sends signed-in visitors to the dashboard", async ({
+test("opens the right home page and recovers the session across two tabs", async ({
   page,
+  browserName,
+  request,
 }) => {
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto("/");
@@ -436,7 +761,11 @@ test("gives guests a useful home page and sends signed-in visitors to the dashbo
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await page.keyboard.press("Tab");
+  const linkTab =
+    browserName === "webkit" && process.platform === "darwin"
+      ? "Alt+Tab"
+      : "Tab";
+  await page.keyboard.press(linkTab);
   const skip = page.getByRole("link", { name: "К основному содержимому" });
   await expect(skip).toBeFocused();
   await skip.press("Enter");
@@ -448,20 +777,113 @@ test("gives guests a useful home page and sends signed-in visitors to the dashbo
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await register(page);
+  const email = await register(page);
   await page.goto("/");
   await expect(page).toHaveURL(/\/dashboard\/?$/);
   await expect(
     page.getByRole("heading", { name: "План", exact: true }),
   ).toBeVisible();
+
+  await test.step("retry a temporary refresh failure", async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.context().clearCookies({ name: "access_token" });
+    const sessionEndpoint = "**/api/auth/session";
+    await page.route(sessionEndpoint, unavailable);
+    const navigation = page.getByRole("navigation", {
+      name: "Разделы Studify",
+    });
+    await navigation
+      .getByRole("link", { name: "Предметы", exact: true })
+      .click();
+    await expect(
+      page.getByText("Не удалось обновить сессию. Попробуйте ещё раз."),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/subjects\/?$/);
+    await page.unroute(sessionEndpoint, unavailable);
+    await page.getByRole("button", { name: "Повторить", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Предметы", exact: true }),
+    ).toBeVisible();
+  });
+
+  const secondTab = await page.context().newPage();
+  try {
+    await test.step("keep both tabs signed in after concurrent rotation", async () => {
+      await secondTab.goto(new URL("/subjects", page.url()).href);
+      const accountName = `Меню аккаунта ${email}`;
+      await expect(
+        secondTab.getByRole("button", { name: accountName }),
+      ).toBeVisible();
+
+      const context = page.context();
+      await context.clearCookies({ name: "access_token" });
+      const refreshCookie = (await context.cookies(apiUrl)).find(
+        ({ name }) => name === "refresh_token",
+      );
+      if (!refreshCookie)
+        throw new Error("The signed-in browser has no refresh cookie");
+      const cookie = `${refreshCookie.name}=${refreshCookie.value}`;
+      const sessionEndpoint = "**/api/auth/session";
+      let releaseBothTabs!: () => void;
+      const bothTabs = new Promise<void>((resolve) => {
+        releaseBothTabs = resolve;
+      });
+      const statuses: number[] = [];
+      let requests = 0;
+      const rotateTogether = async (route: Route) => {
+        const requestNumber = ++requests;
+        if (requestNumber > 2) return route.continue();
+        const headers = await route.request().allHeaders();
+        if (requestNumber === 2) releaseBothTabs();
+        await bothTabs;
+        // WebKit omits the Cookie header from intercepted browser requests.
+        const response = await request.get(route.request().url(), {
+          headers: { ...headers, cookie },
+        });
+        statuses.push(response.status());
+        await route.fulfill({ response });
+      };
+      await context.route(sessionEndpoint, rotateTogether);
+      await Promise.all([page.reload(), secondTab.reload()]);
+      await Promise.all(
+        [page, secondTab].map(async (tab) => {
+          await expect(
+            tab.getByRole("heading", { name: "Предметы", exact: true }),
+          ).toBeVisible();
+          await expect(
+            tab.getByRole("button", { name: accountName }),
+          ).toBeVisible();
+        }),
+      );
+      expect(statuses.toSorted()).toEqual([200, 409]);
+      await context.unroute(sessionEndpoint, rotateTogether);
+    });
+  } finally {
+    await secondTab.close();
+  }
+
+  await test.step("return to sign-in when the session is gone", async () => {
+    const revoked = await page.request.delete(`${apiUrl}/api/auth/sessions/`);
+    expect(revoked.status()).toBe(204);
+    const navigation = page.getByRole("navigation", {
+      name: "Разделы Studify",
+    });
+    await navigation.getByRole("link", { name: "План", exact: true }).click();
+    await expect(page).toHaveURL(/\/login\/?$/);
+    await expect(
+      page.getByText("Сессия завершилась. Войдите снова."),
+    ).toBeVisible();
+  });
 });
 
 test("keeps navigation and long content usable at 320, 390 and 768 pixels", async ({
   page,
+  browserName,
 }) => {
   const email = await register(page);
   const subjectName = "Длинноеназвание".repeat(7).slice(0, 100);
   const taskName = "Продолжительнаязадача".repeat(7);
+  const description = "Проверить формулы и записать вопросы. ".repeat(3).trim();
   const subjectResponse = await page.request.post(`${apiUrl}/api/subjects/`, {
     data: { name: subjectName },
   });
@@ -472,6 +894,7 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
     data: {
       subject_id: subjectId,
       name: taskName,
+      description,
       type: "other",
       status: "not_completed",
       difficulty: "medium",
@@ -504,7 +927,11 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
 
   await trigger.press("Enter");
   await expect(subjectsLink).toBeFocused();
-  await page.keyboard.press("Tab");
+  const linkTab =
+    browserName === "webkit" && process.platform === "darwin"
+      ? "Alt+Tab"
+      : "Tab";
+  await page.keyboard.press(linkTab);
   const dashboardLink = navigation.getByRole("link", { name: "План" });
   await expect(dashboardLink).toBeFocused();
   await dashboardLink.press("Enter");
@@ -525,6 +952,57 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
   await expectNoHorizontalOverflow(page);
   await page.keyboard.press("Escape");
   await expect(profile).toBeFocused();
+
+  await page.goto("/settings");
+  await expect(page).toHaveURL(/\/settings\/profile\/?$/);
+  await expect(
+    page.getByRole("heading", { name: "Настройки профиля" }),
+  ).toBeVisible();
+  await test.step("restore the saved avatar and cover after a failed upload", async () => {
+    await expectImageRestoredAfterFailure(
+      page,
+      page.getByRole("button", { name: `Аватар ${email}`, exact: true }),
+      "**/api/users/me/avatar",
+      /\/static\/users\//,
+    );
+    await page.goto("/subjects");
+    await expectImageRestoredAfterFailure(
+      page,
+      page.getByRole("button", { name: subjectName, exact: true }),
+      `**/api/subjects/${subjectId}/thumbnail`,
+      /\/static\/thumbnails\//,
+    );
+  });
+
+  await test.step("toggle a short description that wraps past two lines on mobile", async () => {
+    await page.goto(`/subjects/${subjectId}`);
+    const taskCard = page.getByRole("article", { name: taskName, exact: true });
+    const text = taskCard.getByText(description, { exact: true });
+    const show = taskCard.getByRole("button", {
+      name: "Подробнее",
+      exact: true,
+    });
+    const hide = taskCard.getByRole("button", {
+      name: "Свернуть",
+      exact: true,
+    });
+    const isClipped = () =>
+      text.evaluate((element) => element.scrollHeight > element.clientHeight);
+    await expect(show).toBeVisible();
+    await expect.poll(isClipped).toBe(true);
+    await show.click();
+    await expect(hide).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(isClipped).toBe(false);
+    await hide.click();
+    await expect(show).toHaveAttribute("aria-expanded", "false");
+    await expect.poll(isClipped).toBe(true);
+
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await expect(show).toHaveCount(0);
+    await expect.poll(isClipped).toBe(false);
+    await page.setViewportSize({ width: 320, height: 780 });
+    await expect(show).toBeVisible();
+  });
 
   const screens = [
     ["/subjects", "Предметы"],
@@ -560,12 +1038,11 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
   await expect(profile.getByText(email, { exact: true })).toBeVisible();
 });
 
-test("recovers a quick draft, adds the first subject and opens a saved task on mobile", async ({
+test("completes the first study session and recovers task drafts on mobile", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await register(page);
-  await page.goto("/dashboard");
+  await register(page, { fromHome: true });
 
   const newTask = page.getByRole("button", {
     name: "Новая задача",
@@ -578,6 +1055,104 @@ test("recovers a quick draft, adds the first subject and opens a saved task on m
   });
   const draftName = "Разобрать материалы";
   const draftNote = "Прочитать главу и составить список вопросов.";
+  const todayDate = new Date().toISOString().slice(0, 10);
+  const lecturer = "Ирина Орлова";
+
+  await test.step("create and open the first dated task from the weekly plan", async () => {
+    const firstTask = "Сдать первую работу";
+    const firstSubject = "Математика";
+    const due = new Date(todayDate);
+    const lastDayOfWeek = due.getUTCDay() === 0;
+    if (!lastDayOfWeek) due.setUTCDate(due.getUTCDate() + 1);
+    const dueDate = due.toISOString().slice(0, 10);
+    const deadline = form.getByLabel("Дедлайн", { exact: true });
+    const saveTask = form.getByRole("button", {
+      name: "Создать задачу",
+      exact: true,
+    });
+    const subjectName = form.getByLabel("Название предмета", { exact: true });
+    await expect(
+      page.getByRole("heading", { name: "Добавьте первую задачу" }),
+    ).toBeVisible();
+    await expect(page.getByRole("region", { name: "Просрочено" })).toBeHidden();
+    await expectNoHorizontalOverflow(page);
+    await newTask.click();
+    await expect(
+      form.getByRole("button", { name: "Добавить предмет" }),
+    ).toHaveCount(0);
+    await name.fill(firstTask);
+    await saveTask.click();
+    await expect(subjectName).toHaveAccessibleDescription(
+      "Укажите название предмета",
+    );
+    await subjectName.fill(firstSubject);
+    await deadline.click();
+    await page
+      .locator('[data-slot="popover-content"]')
+      .locator(`[data-day="${dueDate}"]`)
+      .getByRole("button")
+      .click();
+    await expectNoHorizontalOverflow(page);
+
+    const tasksEndpoint = "**/api/tasks";
+    const failCreateTask = (route: Route) =>
+      route.request().method() === "POST"
+        ? unavailable(route)
+        : route.continue();
+    await page.route(tasksEndpoint, failCreateTask);
+    await saveTask.click();
+    await expect(form.getByRole("alert")).toContainText(
+      "На сервере произошла ошибка",
+    );
+    const subjectSelect = form.getByLabel("Предмет", { exact: true });
+    const firstSubjectOption = subjectSelect.getByRole("option", {
+      name: firstSubject,
+      exact: true,
+    });
+    await expect(firstSubjectOption).toHaveCount(1);
+    const firstSubjectId = await firstSubjectOption.getAttribute("value");
+    expect(firstSubjectId).toMatch(/^\d+$/);
+    await expect(subjectSelect).toHaveValue(firstSubjectId!);
+    await expect(name).toHaveValue(firstTask);
+    await expect(
+      form.getByRole("button", { name: "Очистить дедлайн" }),
+    ).toBeVisible();
+    await page.unroute(tasksEndpoint, failCreateTask);
+
+    await page.reload();
+    await newTask.click();
+    await expect(name).toHaveValue(firstTask);
+    await expect(subjectSelect).toHaveValue(firstSubjectId!);
+    await expect(
+      form.getByRole("button", { name: "Очистить дедлайн" }),
+    ).toBeVisible();
+    await saveTask.click();
+    await expect(form).toBeHidden();
+    const plannedTask = page
+      .getByRole("region", { name: lastDayOfWeek ? "Сегодня" : "На неделе" })
+      .getByRole("link", { name: new RegExp(firstTask) });
+    await expect(plannedTask).toContainText(firstSubject);
+    await expect(plannedTask.locator("time")).toHaveAttribute(
+      "datetime",
+      dueDate,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Добавьте первую задачу" }),
+    ).toBeHidden();
+    await plannedTask.click();
+    await expect(page).toHaveURL(
+      new RegExp(`/subjects/${firstSubjectId}\\?task=\\d+`),
+    );
+    const firstCard = page.getByRole("article", {
+      name: firstTask,
+      exact: true,
+    });
+    await expect(firstCard).toBeFocused();
+    await page.reload();
+    await expect(firstCard).toBeFocused();
+    await page.goBack();
+    await expect(plannedTask).toBeVisible();
+  });
 
   await newTask.click();
   await expect(form.getByLabel("Описание", { exact: true })).toBeHidden();
@@ -603,6 +1178,31 @@ test("recovers a quick draft, adds the first subject and opens a saved task on m
   await subjectDialog
     .getByRole("textbox", { name: "Название", exact: true })
     .fill("Физика");
+  await subjectDialog.getByLabel("Курс", { exact: true }).selectOption("2");
+  await subjectDialog.getByLabel("Семестр", { exact: true }).selectOption("3");
+  await subjectDialog.getByLabel("Тип события").selectOption("credit");
+  await subjectDialog.getByLabel("Дата события", { exact: true }).click();
+  await page
+    .locator('[data-slot="popover-content"]')
+    .locator(`[data-day="${todayDate}"]`)
+    .getByRole("button")
+    .click();
+  await subjectDialog
+    .getByRole("button", { name: "Добавить преподавателя" })
+    .click();
+  const lecturerField = subjectDialog.getByLabel("Имя преподавателя");
+  await expect(lecturerField).toHaveCount(1);
+  await lecturerField.fill(lecturer);
+  await subjectDialog.getByText("Личный", { exact: true }).click();
+  await expect(subjectDialog.getByLabel("Курс", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(lecturerField).toHaveCount(0);
+  await subjectDialog.getByText("Университет", { exact: true }).click();
+  await expect(lecturerField).toHaveValue(lecturer);
+  await expect(subjectDialog.getByLabel("Курс", { exact: true })).toHaveValue(
+    "2",
+  );
   await subjectDialog
     .getByRole("button", { name: "Создать предмет", exact: true })
     .click();
@@ -611,41 +1211,251 @@ test("recovers a quick draft, adds the first subject and opens a saved task on m
   await expect(subject).toHaveValue(/^\d+$/);
   await expect(subject).not.toHaveValue("0");
   await expect(name).toHaveValue(draftName);
-  await form
-    .getByRole("button", { name: "Создать задачу", exact: true })
-    .click();
+  const description = form.getByLabel("Описание", { exact: true });
+  const taskType = form.getByLabel("Тип", { exact: true });
+  const time = form.getByLabel("Примерное время (минуты)");
+  await taskType.selectOption("project");
+  await time.fill("35");
+  const subjectId = await subject.inputValue();
+  const saveTask = form.getByRole("button", {
+    name: "Создать задачу",
+    exact: true,
+  });
+  const tasksEndpoint = "**/api/tasks";
+  const failCreateTask = (route: Route) =>
+    route.request().method() === "POST" ? unavailable(route) : route.continue();
+  await page.route(tasksEndpoint, failCreateTask);
+  await saveTask.click();
+  await expect(form.getByRole("alert")).toContainText(
+    "На сервере произошла ошибка",
+  );
+  await expect(name).toHaveValue(draftName);
+  await expect(subject).toHaveValue(subjectId);
+  await expect(description).toHaveValue(draftNote);
+  await expect(taskType).toHaveValue("project");
+  await expect(time).toHaveValue("35");
+  await page.unroute(tasksEndpoint, failCreateTask);
+  await saveTask.click();
   await expect(form).toBeHidden();
 
   const later = page.getByRole("region", { name: "Позже и без даты" });
   const savedTask = later.getByRole("link", { name: /Разобрать материалы/ });
+  await expect(savedTask).toHaveCount(1);
   await expect(savedTask).toBeInViewport();
   await expect(savedTask).toContainText("Физика");
   await expect(savedTask).toContainText("Без даты");
   await expectNoHorizontalOverflow(page);
   await page.reload();
   await savedTask.click();
-  await expect(
-    page.getByRole("article", { name: draftName, exact: true }),
-  ).toBeFocused();
+  const task = page.getByRole("article", { name: draftName, exact: true });
+  await expect(task).toBeFocused();
   await expect(page.getByText(draftNote, { exact: true })).toBeVisible();
 
+  await test.step("keep university details and draft changes when changing subject type", async () => {
+    const subjectApi = `${apiUrl}/api/subjects/${subjectId}`;
+    const before = await page.request.get(subjectApi);
+    expect(before.ok()).toBe(true);
+    const stored = await before.json();
+    expect(stored).toMatchObject({
+      type: "university",
+      course: 2,
+      term: 3,
+      exam_type: "credit",
+      lecturers: [{ name: lecturer, position: "lecturer" }],
+    });
+    expect(stored.exam_date).toMatch(new RegExp(`^${todayDate}T`));
+
+    const openEditor = page.getByRole("button", {
+      name: "Редактировать предмет",
+    });
+    const edit = page.getByRole("dialog", { name: "Редактирование предмета" });
+    const noteField = edit.getByLabel("Заметка");
+    const save = edit.getByRole("button", { name: "Сохранить изменения" });
+    const note = "Материалы для самостоятельной работы";
+
+    await openEditor.click();
+    await edit.getByText("Личный", { exact: true }).click();
+    await expect(edit.getByLabel("Курс", { exact: true })).toHaveCount(0);
+    await expect(edit.getByLabel("Семестр", { exact: true })).toHaveCount(0);
+    await expect(edit.getByLabel("Дата события")).toHaveCount(0);
+    await expect(edit.getByLabel("Имя преподавателя")).toHaveCount(0);
+    await noteField.fill(note);
+    const endpoint = new URL(subjectApi).pathname;
+    const matchesSubject = (url: URL) => url.pathname === endpoint;
+    const failSubjectEdit = (route: Route) =>
+      route.request().method() === "PATCH"
+        ? unavailable(route)
+        : route.continue();
+    await page.route(matchesSubject, failSubjectEdit);
+    await save.click();
+    await expect(edit.getByRole("alert")).toContainText(
+      "На сервере произошла ошибка",
+    );
+    await expect(noteField).toHaveValue(note);
+    await expect(edit.getByRole("radio", { name: "Личный" })).toBeChecked();
+    await page.unroute(matchesSubject, failSubjectEdit);
+    await save.click();
+    await expect(edit).toBeHidden();
+
+    const personal = await page.request.get(subjectApi);
+    expect(personal.ok()).toBe(true);
+    expect(await personal.json()).toMatchObject({
+      type: "personal",
+      note,
+      course: 2,
+      term: 3,
+      exam_type: "credit",
+      exam_date: stored.exam_date,
+      lecturers: stored.lecturers,
+    });
+    await expect(
+      page.getByRole("region", { name: "Событие предмета" }),
+    ).toBeVisible();
+
+    await openEditor.click();
+    await edit.getByText("Университет", { exact: true }).click();
+    await expect(edit.getByLabel("Курс", { exact: true })).toHaveValue("2");
+    await expect(edit.getByLabel("Семестр", { exact: true })).toHaveValue("3");
+    await expect(edit.getByLabel("Тип события")).toHaveValue("credit");
+    await expect(
+      edit.getByRole("button", { name: "Очистить дату события" }),
+    ).toBeVisible();
+    await expect(edit.getByLabel("Имя преподавателя")).toHaveValue(lecturer);
+    await save.click();
+    await expect(edit).toBeHidden();
+    const university = await page.request.get(subjectApi);
+    expect(await university.json()).toMatchObject({
+      type: "university",
+      note,
+      exam_date: stored.exam_date,
+      lecturers: stored.lecturers,
+    });
+  });
+
+  await test.step("keep changes after a failed edit", async () => {
+    await task
+      .getByRole("button", { name: `Редактировать задачу «${draftName}»` })
+      .click();
+    const edit = page.getByRole("dialog", { name: "Редактирование задачи" });
+    const note = edit.getByLabel("Описание", { exact: true });
+    const updatedNote = "Записать вопросы к следующему занятию.";
+    await note.fill(updatedNote);
+    const save = edit.getByRole("button", { name: "Сохранить изменения" });
+    const taskEndpoint = /\/api\/tasks\/\d+$/;
+    const failEdit = (route: Route) =>
+      route.request().method() === "PATCH"
+        ? unavailable(route)
+        : route.continue();
+    await page.route(taskEndpoint, failEdit);
+    await save.click();
+    await expect(edit.getByRole("alert")).toContainText(
+      "На сервере произошла ошибка",
+    );
+    await expect(note).toHaveValue(updatedNote);
+    await page.unroute(taskEndpoint, failEdit);
+    await save.click();
+    await expect(edit).toBeHidden();
+    await expect(task.getByText(updatedNote, { exact: true })).toBeVisible();
+  });
+
+  await test.step("delete only the confirmed attachment and refresh the quota", async () => {
+    const materials = page.getByRole("complementary", {
+      name: "Материалы курса",
+    });
+    const quota = materials.getByRole("status");
+    const upload = materials.locator('input[type="file"]');
+    const first = "Первая лекция.txt";
+    const second = "Вторая лекция.txt";
+    await expect(quota).toContainText("осталось 100 из 100 файлов");
+    const addFile = materials.getByRole("button", {
+      name: /Добавить файл|Загружаем/,
+    });
+    await tabTo(page, addFile);
+    let finishUpload!: () => void;
+    const uploading = new Promise<void>((resolve) => {
+      finishUpload = resolve;
+    });
+    const uploadEndpoint = /\/api\/subjects\/\d+\/file$/;
+    const pauseUpload = async (route: Route) => {
+      await uploading;
+      await route.continue();
+    };
+    await page.route(uploadEndpoint, pauseUpload);
+    try {
+      const chooser = page.waitForEvent("filechooser");
+      await page.keyboard.press("Enter");
+      await (
+        await chooser
+      ).setFiles({
+        name: first,
+        mimeType: "text/plain",
+        buffer: Buffer.from("Первая лекция\n"),
+      });
+      await expect(addFile).toHaveText("Загружаем…");
+      await expect(addFile).toBeFocused();
+    } finally {
+      finishUpload();
+    }
+    await expect(quota).toContainText("осталось 99 из 100 файлов");
+    await expect(addFile).toBeFocused();
+    await expect(addFile).toBeEnabled();
+    await page.unroute(uploadEndpoint, pauseUpload);
+    await upload.setInputFiles({
+      name: second,
+      mimeType: "text/plain",
+      buffer: Buffer.from("Вторая лекция\n"),
+    });
+    await expect(quota).toContainText("осталось 98 из 100 файлов");
+
+    const firstFile = materials.getByRole("link", { name: /Первая лекция/ });
+    const downloadUrl = await firstFile.getAttribute("href");
+    if (!downloadUrl) throw new Error("The attachment has no download URL");
+    const remove = materials.getByRole("button", {
+      name: `Удалить файл «${first}»`,
+    });
+    const confirm = page.getByRole("dialog", { name: "Удалить файл?" });
+    await remove.click();
+    await expect(confirm).toContainText(first);
+    await confirm.getByRole("button", { name: "Отмена" }).click();
+    await expect(firstFile).toBeVisible();
+    await expect(quota).toContainText("осталось 98 из 100 файлов");
+
+    await remove.click();
+    await confirm.getByRole("button", { name: "Удалить", exact: true }).click();
+    await expect(firstFile).toHaveCount(0);
+    await expect(
+      materials.getByRole("link", { name: /Вторая лекция/ }),
+    ).toBeVisible();
+    await expect(quota).toContainText("осталось 99 из 100 файлов");
+    expect((await page.request.get(downloadUrl)).status()).toBe(404);
+  });
+
   await page.goto("/dashboard");
-  await newTask.click();
-  await expect(name).toHaveValue("");
   const todayName = "Проверить конспект";
-  const todayDate = new Date().toISOString().slice(0, 10);
-  await name.fill(todayName);
-  await form.getByLabel("Дедлайн", { exact: true }).click();
-  await page
-    .locator('[data-slot="popover-content"]')
-    .locator(`[data-day="${todayDate}"]`)
-    .getByRole("button")
-    .click();
-  await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(0);
-  await form
-    .getByRole("button", { name: "Создать задачу", exact: true })
-    .click();
-  await expect(form).toBeHidden();
+  await test.step("create a task with a due date using the keyboard", async () => {
+    await tabTo(page, newTask);
+    await page.keyboard.press("Enter");
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue("");
+    await page.keyboard.insertText(todayName);
+    await tabTo(page, subject);
+    await subject.selectOption(subjectId);
+    const deadline = form.getByLabel("Дедлайн", { exact: true });
+    await tabTo(page, deadline);
+    await page.keyboard.press("Enter");
+    const datePicker = page.locator('[data-slot="popover-content"]');
+    const day = datePicker
+      .locator(`[data-day="${todayDate}"]`)
+      .getByRole("button");
+    await tabTo(page, day);
+    await page.keyboard.press("Enter");
+    await expect(datePicker).toHaveCount(0);
+    await expect(deadline).toBeFocused();
+    await tabTo(page, saveTask);
+    await page.keyboard.press("Enter");
+    await expect(form).toBeHidden();
+    await expect(newTask).toBeFocused();
+  });
   const today = page.getByRole("region", { name: "Сегодня", exact: true });
   await expect(
     today.getByRole("link", { name: /Проверить конспект/ }),
@@ -676,6 +1486,71 @@ test("recovers a quick draft, adds the first subject and opens a saved task on m
   await expect(
     page.getByRole("article", { name: todayName, exact: true }),
   ).toBeFocused();
+
+  await test.step("restore the filtered deadline order after opening a task and going back", async () => {
+    const base = {
+      subject_id: Number(subjectId),
+      type: "project",
+      status: "ongoing",
+      difficulty: "medium",
+      priority: "medium",
+    };
+    const nearer = "Проект с близким сроком";
+    const farther = "Проект с поздним сроком";
+    const first = await page.request.post(`${apiUrl}/api/tasks/`, {
+      data: { ...base, name: nearer, deadline_date: todayDate },
+    });
+    expect(first.status()).toBe(201);
+    const { id: nearestId } = await first.json();
+    const second = await page.request.post(`${apiUrl}/api/tasks/`, {
+      data: {
+        ...base,
+        name: farther,
+        deadline: new Date(Date.now() + 7 * 86400_000).toISOString(),
+      },
+    });
+    expect(second.status()).toBe(201);
+
+    await page.reload();
+    const projectFilter = page.getByRole("button", { name: /^Проект/ });
+    await projectFilter.click();
+    const headings = page
+      .getByRole("region", { name: "Задачи предмета" })
+      .getByRole("heading", { level: 3 });
+    await expect(headings).toHaveText([farther, nearer, draftName]);
+    await page
+      .getByLabel("Сортировка", { exact: true })
+      .selectOption("deadline");
+    await expect(page).toHaveURL(
+      (url) =>
+        url.searchParams.get("type") === "project" &&
+        url.searchParams.get("sort") === "deadline",
+    );
+    const filteredUrl = page.url();
+    const expectedOrder = [nearer, farther, draftName];
+    await expect(headings).toHaveText(expectedOrder);
+    await expectNoHorizontalOverflow(page);
+
+    await page.reload();
+    await expect(projectFilter).toHaveAttribute("aria-pressed", "true");
+    await expect(headings).toHaveText(expectedOrder);
+    const taskUrl = new URL(filteredUrl);
+    taskUrl.searchParams.set("task", String(nearestId));
+    await page.goto(taskUrl.href);
+    await expect(
+      page.getByRole("article", { name: nearer, exact: true }),
+    ).toBeFocused();
+    await expect(headings).toHaveText(expectedOrder);
+    await page.goBack();
+    await expect(page).toHaveURL(filteredUrl);
+    await expect(headings).toHaveText(expectedOrder);
+
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await expect(headings).toHaveText(expectedOrder);
+    await expectNoHorizontalOverflow(page);
+    await page.getByLabel("Сортировка", { exact: true }).selectOption("recent");
+    await expect(headings).toHaveText([farther, nearer, draftName]);
+  });
 });
 
 test("searches and sorts owned study work, then edits its reminder and reopens the task after sign-in", async ({
@@ -688,6 +1563,16 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
   await expect(
     page.getByRole("heading", { name: "Почта подтверждена" }),
   ).toBeVisible();
+
+  await test.step("download an empty account on a mobile viewport", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/settings/profile");
+    const archive = await downloadAccountZip(page);
+    expect(archive.includes("profile.json")).toBe(true);
+    expect(archive.includes("attachments.json")).toBe(true);
+    expect(archive.includes("assets/files/")).toBe(false);
+    await expectNoHorizontalOverflow(page);
+  });
 
   const subjectResponse = await page.request.post(`${apiUrl}/api/subjects/`, {
     data: {
@@ -718,7 +1603,32 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
   expect(taskResponses.every((response) => response.ok())).toBe(true);
   const { id: task } = await taskResponses[0]!.json();
 
+  const moreTasks = Array.from({ length: 24 }, (_, index) => ({
+    subject_id: subject,
+    name: `Расчёт серии ${String(index + 1).padStart(2, "0")}`,
+    type: "other",
+    status: "ongoing",
+    difficulty: "medium",
+    priority: "medium",
+    deadline: new Date(Date.now() + 4 * 86400_000).toISOString(),
+  }));
+  const extraResponses = await Promise.all(
+    moreTasks.map((data) =>
+      page.request.post(`${apiUrl}/api/tasks/`, { data }),
+    ),
+  );
+  expect(extraResponses.every((response) => response.ok())).toBe(true);
+
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(
+    "/search?q=123456789&kind=bad&status=bad&due=bad&sort=bad&page=-1",
+  );
+  await expect(page.getByLabel("Название или описание")).toHaveValue(
+    "123456789",
+  );
+  await expect(
+    page.getByText("Ничего не найдено.", { exact: false }),
+  ).toBeVisible();
   await page.goto(`/search?subject=${subject}`);
   await page.getByLabel("Название или описание").fill("РАСЧЁТ");
   await page.getByLabel("Статус задачи").selectOption("ongoing");
@@ -726,10 +1636,48 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
   await page.getByLabel("Сортировка").selectOption("due");
   await page.getByRole("button", { name: "Найти", exact: true }).click();
   const results = page.getByRole("region", { name: "Результаты поиска" });
-  await expect(results.getByRole("link")).toHaveCount(2);
+  await expect(results.getByRole("link")).toHaveCount(25);
   await expect(results.getByRole("link").first()).toContainText(titles[0]!);
   await expect(results.getByRole("link", { name: /в архиве/ })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
+  const firstPageUrl = page.url();
+  expect(Object.fromEntries(new URL(firstPageUrl).searchParams)).toMatchObject({
+    q: "РАСЧЁТ",
+    kind: "task",
+    subject: String(subject),
+    status: "ongoing",
+    due: "week",
+    sort: "due",
+  });
+  await results.getByRole("button", { name: "Дальше" }).click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("page") === "2");
+  await expect(results.getByRole("link")).toHaveCount(1);
+  const secondResult = await results
+    .getByRole("link")
+    .first()
+    .getAttribute("href");
+  await page.reload();
+  await expect(page.getByLabel("Название или описание")).toHaveValue("РАСЧЁТ");
+  await expect(page.getByLabel("Предмет", { exact: true })).toHaveValue(
+    String(subject),
+  );
+  await expect(page.getByLabel("Статус задачи")).toHaveValue("ongoing");
+  await expect(page.getByLabel("Срок сдачи")).toHaveValue("week");
+  await expect(page.getByLabel("Сортировка")).toHaveValue("due");
+  await expect(results.getByText("Страница 2", { exact: true })).toBeVisible();
+  await expect(results.getByRole("link").first()).toHaveAttribute(
+    "href",
+    secondResult!,
+  );
+  await page.goBack();
+  await expect(page).toHaveURL(firstPageUrl);
+  await expect(results.getByRole("link")).toHaveCount(25);
+  await page.getByRole("button", { name: "Сбросить", exact: true }).click();
+  await expect(page).toHaveURL((url) => !url.search);
+  await expect(page.getByLabel("Название или описание")).toHaveValue("");
+  await page.goBack();
+  await expect(page).toHaveURL(firstPageUrl);
+  await expect(results.getByRole("link")).toHaveCount(25);
   await results.getByRole("link").first().click();
 
   const taskUrl = `/subjects/${subject}?task=${task}`;
@@ -753,13 +1701,45 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
     dialog.getByRole("button", { name: "Выключить напоминание" }),
   ).toBeHidden();
 
-  const guest = await browser.newPage();
+  const guest = await browser.newPage({
+    ignoreHTTPSErrors: test.info().project.use.ignoreHTTPSErrors,
+  });
   try {
-    await guest.goto(new URL(taskUrl, page.url()).href);
+    const sharedTask = new URL(taskUrl, page.url());
+    sharedTask.searchParams.set("type", "other");
+    sharedTask.searchParams.set("sort", "deadline");
+    await guest.goto(sharedTask.href);
     await expect(guest).toHaveURL(/\/login\?/);
-    await signIn(guest, email);
+    await test.step("correct an invalid email and sign in using the keyboard", async () => {
+      const address = guest.getByLabel("Эл. почта", { exact: true });
+      const secret = guest.getByLabel("Пароль", { exact: true });
+      await tabTo(guest, address);
+      await guest.keyboard.type("invalid-address");
+      await tabTo(guest, secret);
+      await guest.keyboard.type(password);
+      await guest.keyboard.press("Enter");
+      await expect(address).toBeFocused();
+      await expect(address).toHaveAttribute("aria-invalid", "true");
+      await expect(address).toHaveAccessibleDescription(
+        "Укажите корректный адрес почты.",
+      );
+      await guest.keyboard.press("ControlOrMeta+A");
+      await guest.keyboard.type(email);
+      await tabTo(
+        guest,
+        guest.getByRole("button", { name: "Войти", exact: true }),
+      );
+      await guest.keyboard.press("Enter");
+    });
     await expect(guest).toHaveURL(
-      (url) => url.pathname + url.search === taskUrl,
+      (url) =>
+        url.pathname === sharedTask.pathname &&
+        url.searchParams.get("task") === String(task) &&
+        url.searchParams.get("type") === "other" &&
+        url.searchParams.get("sort") === "deadline",
+    );
+    await expect(guest.getByLabel("Сортировка", { exact: true })).toHaveValue(
+      "deadline",
     );
     await expect(
       guest.getByRole("article", { name: titles[0], exact: true }),
@@ -770,6 +1750,94 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
     await expect(
       guest.getByRole("region", { name: "Событие предмета" }),
     ).toBeFocused();
+    await test.step("export and delete the account across browser sessions", async () => {
+      const fixtureBody = "Archive test attachment from Studify";
+      const asset = await page.request.post(
+        `${apiUrl}/api/subjects/${subject}/file`,
+        {
+          multipart: {
+            file: {
+              name: "export.txt",
+              mimeType: "text/plain",
+              buffer: Buffer.from(fixtureBody),
+            },
+          },
+        },
+      );
+      expect(asset.ok()).toBe(true);
+      const { file_url: fileUrl } = await asset.json();
+      expect((await guest.request.get(`${apiUrl}${fileUrl}`)).ok()).toBe(true);
+
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto("/settings/profile");
+      const archive = await downloadAccountZip(page);
+      expect(archive.includes(`assets${fileUrl.replace("/static", "")}`)).toBe(
+        true,
+      );
+      expect(archive.includes(fixtureBody)).toBe(true);
+
+      const mirror = await page.context().newPage();
+      try {
+        await mirror.goto("/settings/profile");
+        await expect(
+          mirror.getByRole("heading", { name: "Данные аккаунта" }),
+        ).toBeVisible();
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page
+          .getByRole("button", { name: "Удалить аккаунт", exact: true })
+          .click();
+        const removal = page.getByRole("dialog", { name: "Удалить аккаунт?" });
+        await expect(removal).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+        await removal
+          .getByRole("button", { name: "Отмена", exact: true })
+          .click();
+        await expect(removal).toBeHidden();
+
+        await page
+          .getByRole("button", { name: "Удалить аккаунт", exact: true })
+          .click();
+        const currentPassword = removal.getByLabel("Текущий пароль", {
+          exact: true,
+        });
+        const confirm = removal.getByRole("button", {
+          name: "Удалить навсегда",
+        });
+        await currentPassword.fill("wrong password");
+        await confirm.click();
+        await expect(currentPassword).toHaveAccessibleDescription(
+          "Неверный текущий пароль.",
+        );
+
+        const failDelete = (route: Route) =>
+          route.request().method() === "DELETE"
+            ? unavailable(route)
+            : route.fallback();
+        await page.route("**/api/users/me", failDelete);
+        await currentPassword.fill(password);
+        await confirm.click();
+        await expect(removal.getByRole("alert")).toContainText(
+          "произошла ошибка",
+        );
+        await expect(currentPassword).toHaveValue(password);
+        await page.unroute("**/api/users/me", failDelete);
+        await confirm.click();
+
+        await expect(page).toHaveURL(/\/login\/?$/);
+        await expect(mirror).toHaveURL(/\/login\/?$/);
+        expect((await guest.request.get(`${apiUrl}${fileUrl}`)).status()).toBe(
+          401,
+        );
+        expect(
+          (await guest.request.get(`${apiUrl}/api/users/me/export`)).status(),
+        ).toBe(401);
+        await guest.reload();
+        await expect(guest).toHaveURL(/\/login\?/);
+      } finally {
+        await mirror.close();
+      }
+    });
   } finally {
     await guest.close();
   }

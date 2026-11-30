@@ -1,4 +1,4 @@
-import { ApiError, NetworkError } from "./fetcher";
+import { ApiError, NetworkError, SessionRefreshError } from "./fetcher";
 
 export function getRequestErrorMessage(
   error: unknown,
@@ -11,6 +11,7 @@ export function getRequestErrorMessage(
     unsupported?: string;
   } = {},
 ) {
+  if (error instanceof SessionRefreshError) return error.message;
   if (error instanceof NetworkError) {
     return "Не удалось связаться с сервером. Проверьте подключение и попробуйте ещё раз.";
   }

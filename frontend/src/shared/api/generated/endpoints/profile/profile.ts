@@ -46,6 +46,7 @@ import type {
   AvatarUploadResponse,
   BadRequestResponse,
   ConflictResponse,
+  DeleteAccountRequest,
   EmailRequest,
   Error,
   ForbiddenResponse,
@@ -386,6 +387,166 @@ export function useGetCurrentUserSuspense<
 
   return withQueryKey(query, queryOptions.queryKey);
 }
+
+export const getDeleteCurrentUserUrl = () => {
+  return `/api/users/me`;
+};
+
+/**
+ * Requires the current password. Deletes the account, sessions, owned data and queued mail in one transaction. Locally stored files are queued for removal.
+ * @summary Permanently delete the authenticated user's account
+ */
+export const deleteCurrentUser = async (
+  deleteAccountRequest: DeleteAccountRequest,
+  options?: Parameters<typeof fetcher>[1],
+): Promise<void> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return fetcher<void>(getDeleteCurrentUserUrl(), {
+    ...options,
+    method: "DELETE",
+    headers: {
+      "Content-Type": "application/json",
+      ...getHeaders(options?.headers),
+    },
+    body: JSON.stringify(deleteAccountRequest),
+  });
+};
+
+export const getDeleteCurrentUserMutationKey = () =>
+  ["deleteCurrentUser"] as const;
+
+export const getDeleteCurrentUserMutationOptions = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | PayloadTooLargeResponse
+    | UnsupportedMediaTypeResponse
+    | TooManyRequestsResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteCurrentUser>>,
+    TError,
+    DeleteCurrentUserMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof fetcher>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteCurrentUser>>,
+  TError,
+  DeleteCurrentUserMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteCurrentUserMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteCurrentUser>>,
+    DeleteCurrentUserMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return deleteCurrentUser(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteCurrentUserMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteCurrentUser>>
+>;
+export type DeleteCurrentUserMutationBody = DeleteAccountRequest;
+export type DeleteCurrentUserMutationError = ErrorType<
+  | BadRequestResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | PayloadTooLargeResponse
+  | UnsupportedMediaTypeResponse
+  | TooManyRequestsResponse
+  | InternalErrorResponse
+>;
+export type DeleteCurrentUserMutationVariables = { data: DeleteAccountRequest };
+
+/**
+ * @summary Permanently delete the authenticated user's account
+ */
+export const useDeleteCurrentUser = <
+  TError = ErrorType<
+    | BadRequestResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | PayloadTooLargeResponse
+    | UnsupportedMediaTypeResponse
+    | TooManyRequestsResponse
+    | InternalErrorResponse
+  >,
+  TContext = unknown,
+>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteCurrentUser>>,
+      TError,
+      DeleteCurrentUserMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteCurrentUser>>,
+  TError,
+  DeleteCurrentUserMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteCurrentUserMutationOptions(options), queryClient);
+};
+export const getExportCurrentUserUrl = () => {
+  return `/api/users/me/export`;
+};
+
+/**
+ * @summary Download the authenticated user's data as a ZIP archive
+ */
+export const exportCurrentUser = async (
+  options?: Parameters<typeof fetcher>[1],
+): Promise<Blob> => {
+  return fetcher<Blob>(getExportCurrentUserUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
 
 export const getUpdateUserEmailUrl = () => {
   return `/api/users/me/email`;

@@ -18,10 +18,18 @@ type Lecturer struct {
 }
 
 type File struct {
+	ID           int64  `json:"id"`
 	OriginalName string `json:"name"`
 	Url          string `json:"url"`
 	SizeBytes    string `json:"size_bytes"`
 	ContentType  string `json:"content_type"`
+}
+
+type attachmentQuota struct {
+	UsedFiles int64 `json:"used_files"`
+	UsedBytes int64 `json:"used_bytes"`
+	MaxFiles  int64 `json:"max_files"`
+	MaxBytes  int64 `json:"max_bytes"`
 }
 
 type Subject struct {

@@ -1,0 +1,143 @@
+# Studify staging
+
+The staging Compose project runs production API and frontend images behind
+Caddy. PostgreSQL and the API communicate over Docker networks. The edge
+publishes HTTP and HTTPS. The optional Mailpit profile publishes its inbox on
+loopback. PostgreSQL, uploads and certificates have dedicated volumes.
+
+## Build and start locally
+
+From the repository root, copy the staging environment template and restrict
+access to it. Set a fresh PostgreSQL password and distinct JWT keys with
+`openssl rand -hex 32`. Generate the TOTP key with
+`openssl rand -base64 32`.
+
+```sh
+cp deploy/staging/staging.env.example .env.staging
+chmod 600 .env.staging
+git fetch origin main
+export STUDIFY_RELEASE=$(git rev-parse origin/main)
+deploy/staging/build.sh "$STUDIFY_RELEASE" https://localhost:14443
+docker compose -p studify-staging --env-file .env.staging \
+  -f deploy/staging/compose.yaml --profile mail-test up -d --wait --wait-timeout 90
+```
+
+The build uses the selected Git revision for the API, frontend and migrations.
+Set `STUDIFY_RELEASE` in `.env.staging` as well to retain it across shell sessions.
+The frontend image includes the HTTPS origin as its API base URL. Rebuild it for
+a different origin. The local application listens on `https://localhost:14443`
+and the development inbox listens on `http://localhost:18025`.
+
+Export the Caddy root certificate and use it to verify the local HTTPS endpoint.
+A browser or test device can trust this certificate through its certificate
+settings. Keep the private signing key inside the Caddy volume.
+
+```sh
+studify_ca=$(mktemp)
+docker compose -p studify-staging --env-file .env.staging \
+  -f deploy/staging/compose.yaml exec -T edge \
+  cat /data/caddy/pki/authorities/local/root.crt > "$studify_ca"
+curl --fail --cacert "$studify_ca" https://localhost:14443/api/auth/session
+```
+
+For a hosted environment set `STUDIFY_DOMAIN` to the staging DNS name,
+`STUDIFY_WEB_ORIGIN` to the matching HTTPS origin, and bind the edge on ports
+80 and 443. Caddy uses the domain's DNS and reachable edge ports for certificate
+issuance. Set the SMTP host, STARTTLS port, sender and any credentials supplied
+by the mail provider. Start the hosted project with its normal Compose services.
+The Mailpit profile is intended for local inbox verification.
+
+## Upgrade and roll back
+
+Take a coordinated backup before updating the release. Build the new Git SHA,
+set it as `STUDIFY_RELEASE` and run Compose `up --wait` again. The migration
+service records applied SQL files and their checksums in PostgreSQL, then the
+API starts. It can rerun against the same release. Its initial run expects a
+fresh schema. Each migration and its journal record commit together with the
+migration batch.
+
+An image rollback selects the previously built API and edge images while
+retaining the schema and data. Check the older revision for compatibility
+with the migrated schema. On the local stack, run the following with
+`STUDIFY_RELEASE` set to the previous SHA.
+
+```sh
+docker compose -p studify-staging --env-file .env.staging \
+  -f deploy/staging/compose.yaml up -d --no-deps --wait --wait-timeout 90 api edge
+```
+
+If the older revision requires an earlier schema, restore the matching backup
+into a fresh project and verify it before switching traffic.
+
+## Backup and restore drill
+
+Choose a new backup directory. The script briefly stops a running API, dumps
+the database and archives its data volume, verifies the checksums, then resumes
+the API. Retain the environment secrets in your secret store so a restored API
+can decrypt TOTP data and queued mail.
+
+```sh
+deploy/staging/data.sh backup .env.staging studify-staging ../studify-staging-backup
+```
+
+Restore into a fresh project using a copy of the environment file and a separate
+proxy subnet. To reuse the local ports and origin, stop the source edge, API
+and inbox first. Retain the original encryption key in the restore environment.
+
+```sh
+cp .env.staging .env.staging.restore
+chmod 600 .env.staging.restore
+cat >> .env.staging.restore <<'VARS'
+STUDIFY_PROXY_SUBNET=172.29.43.0/29
+STUDIFY_PROXY_IP_RANGE=172.29.43.4/30
+STUDIFY_PROXY_IP=172.29.43.2
+VARS
+deploy/staging/data.sh restore .env.staging.restore studify-staging-restore ../studify-staging-backup
+docker compose -p studify-staging-restore --env-file .env.staging.restore \
+  -f deploy/staging/compose.yaml --profile mail-test up -d --wait --wait-timeout 90
+```
+
+Verify sign-in, a subject and a known attachment through HTTPS. Compare the
+attachment's content hash with the source. Confirm a second account receives
+404 for the private attachment. Export the restore project's Caddy root
+certificate for this drill. Stop the restore project and restart the source
+project once the checks pass.
+
+## Release smoke check
+
+The Playwright suite can target the running Compose stack. The local CA option
+is restricted to a single HTTPS loopback origin. Keep TLS verification enabled
+when pointing the suite at a hosted environment.
+
+```sh
+cd frontend
+E2E_EXISTING_SERVER=1 E2E_ALLOW_LOCAL_CA=1 \
+  E2E_WEB_URL=https://localhost:14443 E2E_API_URL=https://localhost:14443 \
+  E2E_MAILPIT_URL=http://localhost:18025 bun run test:e2e
+```
+
+Set `E2E_BROWSER=webkit` to repeat the browser suite using WebKit. For another
+full local run, restart the isolated API after the preceding suite to reset
+its in-memory registration rate limiter.
+
+## Security reports
+
+GitHub Actions runs Govulncheck with the production Go version, checks the
+Bun lockfile, and builds and scans the API, Caddy edge, and migration
+images with Trivy. Open the workflow's summary or download the
+`go-vulnerabilities`, `bun-vulnerabilities`, and
+`release-image-vulnerabilities` artifacts for the individual findings.
+The scans currently report findings for triage. A malformed report or a
+scanner failure fails its job. [Govulncheck](https://go.dev/doc/security/vuln/) ·
+[Bun audit](https://bun.sh/docs/pm/cli/audit) ·
+[Trivy image scans](https://trivy.dev/docs/latest/target/container_image/)
+
+## Pilot verification
+
+Before inviting pilot users, record the following against the staging Git SHA.
+
+- HTTPS sign-in, registration, email confirmation, password reset and 2FA.
+- Task creation, search and a reminder link on physical iOS Safari and Android
+  Chrome, including the redirect back to the task after sign-in.
+- A successful restore with identical attachment contents and a successful
+  image rollback rehearsal.

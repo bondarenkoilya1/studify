@@ -14,6 +14,7 @@ import {
   SCOPE_LABELS,
 } from "@/entities/subject/model/constants";
 import type { Subject } from "@/shared/api";
+import { getRequestErrorMessage } from "@/shared/api/request-error-message";
 import {
   SCOPE_DOT_COLORS,
   getSubjectPresentation,
@@ -74,11 +75,14 @@ export function SubjectCard({
   const hiddenCount = lecturerGroups.length - visibleLecturers.length;
   const hasMeta = visibleLecturers.length > 0 || Boolean(examDate);
 
-  const handleThumbnailSelect = (file: File) => {
-    uploadThumbnail.mutate({
-      id: subject.id,
-      data: file,
-    });
+  const handleThumbnailSelect = async (file: File) => {
+    try {
+      await uploadThumbnail.mutateAsync({ id: subject.id, data: file });
+    } catch (error) {
+      toast.error(
+        getRequestErrorMessage(error, "Не удалось загрузить обложку."),
+      );
+    }
   };
 
   return (
@@ -160,8 +164,8 @@ export function SubjectCard({
 
         <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 text-xs text-muted-foreground">
           <span>{isUniversity ? "Университетский" : "Личный"}</span>
-          {subject.course && <span>{subject.course} курс</span>}
-          {subject.term && <span>{subject.term} семестр</span>}
+          {isUniversity && subject.course && <span>{subject.course} курс</span>}
+          {isUniversity && subject.term && <span>{subject.term} семестр</span>}
           <span className="flex min-w-0 items-center gap-1.5">
             <span
               aria-hidden="true"
