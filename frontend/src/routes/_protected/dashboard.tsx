@@ -37,6 +37,7 @@ function DashboardPage() {
   const asOf = new Date(data.as_of);
   const snapshotDay = asOf.toDateString();
   const plan = getStudyPlan(data.tasks, asOf);
+  const emptyPlan = data.total_tasks === 0;
 
   useEffect(() => {
     let checkedDay = snapshotDay;
@@ -84,10 +85,26 @@ function DashboardPage() {
             {formatStudyDate(plan.weekStart)} — {formatStudyDate(plan.weekEnd)}
           </p>
         </div>
-        <QuickTaskButton />
+        <div
+          className={
+            emptyPlan
+              ? "w-full space-y-4 rounded-2xl border bg-card p-5 sm:p-6"
+              : undefined
+          }
+        >
+          {emptyPlan && (
+            <div>
+              <h2 className="text-lg font-semibold">Добавьте первую задачу</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Укажите предмет и срок сдачи, чтобы увидеть задачу в плане.
+              </p>
+            </div>
+          )}
+          <QuickTaskButton subjects={data.subjects} />
+        </div>
       </header>
 
-      <div className="space-y-3">
+      <div className="space-y-3" hidden={emptyPlan}>
         <PlanSection
           id="plan-overdue"
           title="Просрочено"
@@ -155,12 +172,14 @@ function DashboardPage() {
         )}
       </div>
 
-      <DashboardStats
-        subjectCount={data.subjects.length}
-        total={data.total_tasks}
-        completed={data.total_completed_tasks}
-        ongoing={data.total_ongoing_tasks}
-      />
+      {!emptyPlan && (
+        <DashboardStats
+          subjectCount={data.subjects.length}
+          total={data.total_tasks}
+          completed={data.total_completed_tasks}
+          ongoing={data.total_ongoing_tasks}
+        />
+      )}
     </div>
   );
 }

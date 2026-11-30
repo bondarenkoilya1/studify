@@ -12,7 +12,7 @@ import { Button } from "@/shared/ui/button";
 import { FormError, FormField } from "@/shared/ui/form-field";
 import { Input } from "@/shared/ui/input";
 import { Controller } from "react-hook-form";
-import type { Subject, Task } from "@/shared/api";
+import type { StudyPlanSubjectsItem, Task } from "@/shared/api";
 import { DatePicker } from "@/shared/ui/date-picker";
 
 import { useCreateTaskForm } from "../model/use-create-task-form";
@@ -41,7 +41,12 @@ type CreateTaskDialogProps = {
   onOpenChange: (open: boolean) => void;
 } & (
   | { subjectId: number; task?: Task; subjects?: never; draftKey?: never }
-  | { subjects: Subject[]; draftKey: string; subjectId?: never; task?: never }
+  | {
+      subjects: StudyPlanSubjectsItem[];
+      draftKey: string;
+      subjectId?: never;
+      task?: never;
+    }
 );
 
 export function CreateTaskDialog({
@@ -56,6 +61,7 @@ export function CreateTaskDialog({
   const [expanded, setExpanded] = useState(false);
   const [subjectDialogOpen, setSubjectDialogOpen] = useState(false);
   const [draft] = useState(() => readTaskDraft(draftKey));
+  const addingFirstSubject = subjects?.length === 0;
   const draftSubjectId =
     draft?.subject_id && subjects?.some(({ id }) => id === draft.subject_id)
       ? draft.subject_id
@@ -78,6 +84,7 @@ export function CreateTaskDialog({
     draft
       ? { ...draft, subject_id: draftSubjectId ?? defaultSubjectId }
       : undefined,
+    addingFirstSubject,
   );
   const { subscribe } = form;
   const { ref: registerName, ...nameField } = form.register("name");
@@ -115,9 +122,9 @@ export function CreateTaskDialog({
           <DialogDescription>
             {task
               ? "Измените параметры или сроки задачи."
-              : subjects
-                ? "Укажите название и предмет. Срок можно добавить позже."
-                : "Добавьте задачу, чтобы отслеживать её выполнение и сроки."}
+              : addingFirstSubject
+                ? "Первый предмет будет создан вместе с задачей."
+                : "Срок сдачи можно добавить позже."}
           </DialogDescription>
         </DialogHeader>
 
@@ -153,7 +160,31 @@ export function CreateTaskDialog({
               )}
             </FormField>
 
-            {subjects && (
+            {addingFirstSubject && (
+              <FormField
+                htmlFor="create-task-new-subject"
+                label="Название предмета"
+              >
+                <Input
+                  id="create-task-new-subject"
+                  controlSize="large"
+                  maxLength={100}
+                  placeholder="Например, физика"
+                  aria-invalid={Boolean(form.formState.errors.new_subject_name)}
+                  aria-describedby={
+                    form.formState.errors.new_subject_name
+                      ? "create-task-new-subject-error"
+                      : undefined
+                  }
+                  {...form.register("new_subject_name")}
+                />
+                <FormError id="create-task-new-subject-error">
+                  {form.formState.errors.new_subject_name?.message}
+                </FormError>
+              </FormField>
+            )}
+
+            {subjects && !addingFirstSubject && (
               <FormField htmlFor="create-task-subject" label="Предмет">
                 <select
                   id="create-task-subject"

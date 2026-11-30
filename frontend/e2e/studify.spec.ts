@@ -90,13 +90,18 @@ async function expectImageRestoredAfterFailure(
   await page.unroute(uploadEndpoint, failAfterPreview);
 }
 
-async function register(page: Page) {
+async function register(page: Page, { fromHome = false } = {}) {
   const email = `studify-${randomUUID()}@example.com`;
-  await page.goto("/register");
+  if (fromHome) {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Начать", exact: true }).click();
+  } else {
+    await page.goto("/register");
+  }
   await page.getByLabel("Эл. почта", { exact: true }).fill(email);
   await page.getByLabel("Пароль", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Создать аккаунт" }).click();
-  await expect(page).toHaveURL(/\/subjects\/?$/);
+  await expect(page).toHaveURL(/\/dashboard\/?$/);
   return email;
 }
 
@@ -347,6 +352,10 @@ test("shows work and deadline days in the current month and opens the task", asy
   page,
 }) => {
   await register(page);
+  await page
+    .getByRole("navigation", { name: "Разделы Studify" })
+    .getByRole("link", { name: "Предметы", exact: true })
+    .click();
   const subjectName = "Лабораторные по физике";
   const taskName = "Подготовить отчёт";
   const now = new Date();
@@ -981,12 +990,11 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
   await expect(profile.getByText(email, { exact: true })).toBeVisible();
 });
 
-test("recovers a draft and retries task creation and editing on mobile", async ({
+test("completes the first study session and recovers task drafts on mobile", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await register(page);
-  await page.goto("/dashboard");
+  await register(page, { fromHome: true });
 
   const newTask = page.getByRole("button", {
     name: "Новая задача",
@@ -1001,6 +1009,102 @@ test("recovers a draft and retries task creation and editing on mobile", async (
   const draftNote = "Прочитать главу и составить список вопросов.";
   const todayDate = new Date().toISOString().slice(0, 10);
   const lecturer = "Ирина Орлова";
+
+  await test.step("create and open the first dated task from the weekly plan", async () => {
+    const firstTask = "Сдать первую работу";
+    const firstSubject = "Математика";
+    const due = new Date(todayDate);
+    const lastDayOfWeek = due.getUTCDay() === 0;
+    if (!lastDayOfWeek) due.setUTCDate(due.getUTCDate() + 1);
+    const dueDate = due.toISOString().slice(0, 10);
+    const deadline = form.getByLabel("Дедлайн", { exact: true });
+    const saveTask = form.getByRole("button", {
+      name: "Создать задачу",
+      exact: true,
+    });
+    const subjectName = form.getByLabel("Название предмета", { exact: true });
+    await expect(
+      page.getByRole("heading", { name: "Добавьте первую задачу" }),
+    ).toBeVisible();
+    await expect(page.getByRole("region", { name: "Просрочено" })).toBeHidden();
+    await expectNoHorizontalOverflow(page);
+    await newTask.click();
+    await expect(
+      form.getByRole("button", { name: "Добавить предмет" }),
+    ).toHaveCount(0);
+    await name.fill(firstTask);
+    await saveTask.click();
+    await expect(subjectName).toHaveAccessibleDescription(
+      "Укажите название предмета",
+    );
+    await subjectName.fill(firstSubject);
+    await deadline.click();
+    await page
+      .locator('[data-slot="popover-content"]')
+      .locator(`[data-day="${dueDate}"]`)
+      .getByRole("button")
+      .click();
+    await expectNoHorizontalOverflow(page);
+
+    const tasksEndpoint = "**/api/tasks";
+    const failCreateTask = (route: Route) =>
+      route.request().method() === "POST"
+        ? unavailable(route)
+        : route.continue();
+    await page.route(tasksEndpoint, failCreateTask);
+    await saveTask.click();
+    await expect(form.getByRole("alert")).toContainText(
+      "На сервере произошла ошибка",
+    );
+    const subjectSelect = form.getByLabel("Предмет", { exact: true });
+    const firstSubjectOption = subjectSelect.getByRole("option", {
+      name: firstSubject,
+      exact: true,
+    });
+    await expect(firstSubjectOption).toHaveCount(1);
+    const firstSubjectId = await firstSubjectOption.getAttribute("value");
+    expect(firstSubjectId).toMatch(/^\d+$/);
+    await expect(subjectSelect).toHaveValue(firstSubjectId!);
+    await expect(name).toHaveValue(firstTask);
+    await expect(
+      form.getByRole("button", { name: "Очистить дедлайн" }),
+    ).toBeVisible();
+    await page.unroute(tasksEndpoint, failCreateTask);
+
+    await page.reload();
+    await newTask.click();
+    await expect(name).toHaveValue(firstTask);
+    await expect(subjectSelect).toHaveValue(firstSubjectId!);
+    await expect(
+      form.getByRole("button", { name: "Очистить дедлайн" }),
+    ).toBeVisible();
+    await saveTask.click();
+    await expect(form).toBeHidden();
+    const plannedTask = page
+      .getByRole("region", { name: lastDayOfWeek ? "Сегодня" : "На неделе" })
+      .getByRole("link", { name: new RegExp(firstTask) });
+    await expect(plannedTask).toContainText(firstSubject);
+    await expect(plannedTask.locator("time")).toHaveAttribute(
+      "datetime",
+      dueDate,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Добавьте первую задачу" }),
+    ).toBeHidden();
+    await plannedTask.click();
+    await expect(page).toHaveURL(
+      new RegExp(`/subjects/${firstSubjectId}\\?task=\\d+`),
+    );
+    const firstCard = page.getByRole("article", {
+      name: firstTask,
+      exact: true,
+    });
+    await expect(firstCard).toBeFocused();
+    await page.reload();
+    await expect(firstCard).toBeFocused();
+    await page.goBack();
+    await expect(plannedTask).toBeVisible();
+  });
 
   await newTask.click();
   await expect(form.getByLabel("Описание", { exact: true })).toBeHidden();
@@ -1286,6 +1390,8 @@ test("recovers a draft and retries task creation and editing on mobile", async (
     await expect(name).toBeFocused();
     await expect(name).toHaveValue("");
     await page.keyboard.insertText(todayName);
+    await tabTo(page, subject);
+    await subject.selectOption(subjectId);
     const deadline = form.getByLabel("Дедлайн", { exact: true });
     await tabTo(page, deadline);
     await page.keyboard.press("Enter");

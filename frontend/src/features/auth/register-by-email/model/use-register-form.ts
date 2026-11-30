@@ -24,7 +24,9 @@ export function useRegisterForm() {
     mutation: {
       onError: (error) => {
         if (error.status === 409) {
-          setError("email", { message: "Аккаунт с этой почтой уже существует." });
+          setError("email", {
+            message: "Аккаунт с этой почтой уже существует.",
+          });
           return;
         }
 
@@ -37,7 +39,7 @@ export function useRegisterForm() {
       },
       onSuccess: async (user) => {
         startSession(queryClient, user);
-        await navigate({ to: "/subjects" });
+        await navigate({ to: "/dashboard", replace: true });
       },
     },
   });

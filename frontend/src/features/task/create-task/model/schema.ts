@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 export const createTaskSchema = z.object({
-  subject_id: z.number().int().positive("Выберите предмет"),
+  subject_id: z.number().int().nonnegative(),
+  new_subject_name: z.string().trim().max(100, "Название слишком длинное"),
 
   name: z
     .string()
