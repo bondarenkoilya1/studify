@@ -120,6 +120,20 @@ Set `E2E_BROWSER=webkit` to repeat the browser suite using WebKit. For another
 full local run, restart the isolated API after the preceding suite to reset
 its in-memory registration rate limiter.
 
+## Security reports
+
+GitHub Actions runs Govulncheck with the production Go version, checks the
+Bun lockfile, and builds and scans the API, Caddy edge, and migration
+images with Trivy. Open the workflow's summary or download the
+`go-vulnerabilities`, `bun-vulnerabilities`, and
+`release-image-vulnerabilities` artifacts for the individual findings.
+The scans currently report findings for triage. A malformed report or a
+scanner failure fails its job. [Govulncheck](https://go.dev/doc/security/vuln/) ·
+[Bun audit](https://bun.sh/docs/pm/cli/audit) ·
+[Trivy image scans](https://trivy.dev/docs/latest/target/container_image/)
+
+## Pilot verification
+
 Before inviting pilot users, record the following against the staging Git SHA.
 
 - HTTPS sign-in, registration, email confirmation, password reset and 2FA.
