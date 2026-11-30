@@ -1,4 +1,4 @@
-import { addDays, formatISO } from "date-fns";
+import { addDays } from "date-fns";
 import { useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
@@ -15,10 +15,7 @@ import timeGridPlugin from "@fullcalendar/react/timegrid";
 import listPlugin from "@fullcalendar/react/list";
 import ruLocale from "@fullcalendar/react/locales/ru";
 import "@fullcalendar/react/skeleton.css";
-import {
-  getGetCalendarQueryOptions,
-  type GetCalendarParams,
-} from "@/shared/api";
+import { getGetCalendarQueryOptions } from "@/shared/api";
 import { Button } from "@/shared/ui/button";
 import {
   subjectToCalendarEvents,
@@ -29,6 +26,7 @@ import { formatStudyDate } from "@/shared/lib/study-date";
 import { Card } from "@/shared/ui/card";
 import { ExamCalendarToolbar } from "./exam-calendar-toolbar";
 import { ExamCalendarEvent } from "./exam-calendar-event";
+import { calendarRange, type initialCalendar } from "../model/calendar-range";
 
 const plugins = [dayGridPlugin, timeGridPlugin, listPlugin];
 const locales = [ruLocale];
@@ -67,23 +65,19 @@ function renderDayHeader(arg: DayHeaderInfo) {
   );
 }
 
-export function ExamCalendar() {
+export function ExamCalendar({
+  initial,
+}: {
+  initial: ReturnType<typeof initialCalendar>;
+}) {
   const router = useRouter();
   const calendarRef = useRef<CalendarRef>(null);
-  const [isMobile] = useState(
-    () => window.matchMedia("(width < 640px)").matches,
-  );
+  const [isMobile] = useState(initial.mobile);
   const initialView = isMobile ? "listUpcoming" : "dayGridMonth";
   const [view, setView] = useState<CalendarView>(initialView);
   const [title, setTitle] = useState("");
-  const [range, setRange] = useState<GetCalendarParams>({
-    start_date: "",
-    end_date: "",
-  });
-  const calendar = useQuery({
-    ...getGetCalendarQueryOptions(range),
-    enabled: Boolean(range.start_date),
-  });
+  const [range, setRange] = useState(initial.range);
+  const calendar = useQuery(getGetCalendarQueryOptions(range));
   const data = calendar.data;
 
   const events = useMemo<EventInput[]>(
@@ -131,15 +125,13 @@ export function ExamCalendar() {
   };
 
   const handleDatesSet = (info: DatesSetInfo) => {
-    const start_date = formatISO(info.start, { representation: "date" });
-    const end_date = formatISO(info.end, { representation: "date" });
-    const time_zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const next = calendarRange(info.start, info.end);
     setRange((current) =>
-      current.start_date === start_date &&
-      current.end_date === end_date &&
-      current.time_zone === time_zone
+      current.start_date === next.start_date &&
+      current.end_date === next.end_date &&
+      current.time_zone === next.time_zone
         ? current
-        : { start_date, end_date, time_zone },
+        : next,
     );
     setTitle(
       info.view.type === "listUpcoming"
@@ -189,6 +181,7 @@ export function ExamCalendar() {
           locales={locales}
           views={views}
           locale="ru"
+          initialDate={initial.date}
           initialView={initialView}
           events={events}
           headerToolbar={false}

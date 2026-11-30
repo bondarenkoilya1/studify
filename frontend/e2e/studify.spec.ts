@@ -592,6 +592,54 @@ test("refreshes Today and Overdue at local midnight without navigating", async (
   await expect(today.getByRole("link")).toHaveCount(0);
 });
 
+test("shows a long backlog in batches and keeps the disclosure focused", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/session", (route) =>
+    respondWithJSON(route, {
+      authenticated: true,
+      user: { id: 1, email: "plan@example.test" },
+    }),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/dashboard/plan",
+    (route) =>
+      respondWithJSON(route, {
+        subjects: [{ id: 1, name: "Математика" }],
+        tasks: Array.from({ length: 45 }, (_, index) => ({
+          id: index + 1,
+          subject_id: 1,
+          name: `Задание ${index + 1}`,
+          status: "not_completed",
+        })),
+        overdue_tasks: [],
+        overdue_total: 0,
+        total_tasks: 45,
+        total_completed_tasks: 0,
+        total_ongoing_tasks: 0,
+        as_of: new Date().toISOString(),
+      }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dashboard");
+  const later = page.getByRole("region", { name: "Позже и без даты" });
+  const tasks = later.getByRole("link");
+  const more = later.getByRole("button", { name: "Показать ещё" });
+  await expect(tasks).toHaveCount(20);
+  await expect(later).toContainText("Показано 20 из 45");
+  await more.focus();
+  await more.press("Enter");
+  await expect(tasks).toHaveCount(40);
+  await more.press("Enter");
+  await expect(tasks).toHaveCount(45);
+  await expect(tasks.last()).toHaveAttribute("href", "/subjects/1?task=45");
+  const collapse = later.getByRole("button", { name: "Свернуть" });
+  await expect(collapse).toBeFocused();
+  await collapse.press("Enter");
+  await expect(tasks).toHaveCount(20);
+  await expect(more).toBeFocused();
+});
+
 test("classifies calendar dates in the requested zone and retains legacy instants", async ({
   page,
 }) => {
