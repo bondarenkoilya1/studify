@@ -1385,7 +1385,7 @@ paths:
       summary: Create a shared project
       description: |
         Creates a shared project for the authenticated user.
-        `name`, `url`, and `author` are required. `url` must start with http or https, and must be unique.
+        `name`, `url`, and `author` are required. `url` must start with http or https, and must be unique within the current account.
       operationId: createSharedProject
       security:
         - accessCookie: []
@@ -1432,7 +1432,7 @@ paths:
             minimum: 1
       responses:
         '200':
-          description: Up to 24 public projects ordered from newest to oldest.
+          description: Up to 24 distinct URLs represented by their highest public project ID, ordered by that ID descending.
           content:
             application/json:
               schema:
@@ -1474,7 +1474,7 @@ paths:
       summary: Update a shared project
       description: |
         Updates an existing shared project owned by the authenticated user.
-        `name`, `url`, and `author` are required. `url` must start with http or https, and must be unique.
+        `name`, `url`, and `author` are required. `url` must start with http or https, and must be unique within the current account.
       operationId: updateSharedProject
       security:
         - accessCookie: []
@@ -1918,7 +1918,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     SharedProjectConflict:
-      description: A shared project with this URL already exists.
+      description: The current account already saved this URL (code shared_project_url_exists).
       content:
         application/json:
           schema:
@@ -2835,6 +2835,17 @@ components:
           type: string
           example: https://avatars.githubusercontent.com/u/1234567
 
+    SharedProjectCatalogItem:
+      allOf:
+        - $ref: '#/components/schemas/SharedProject'
+        - type: object
+          required: [publisher_count]
+          properties:
+            publisher_count:
+              type: integer
+              minimum: 1
+              description: Number of distinct accounts publicly sharing this URL.
+
     SharedProjectCatalogPage:
       type: object
       required: [items, next_before]
@@ -2842,7 +2853,7 @@ components:
         items:
           type: array
           items:
-            $ref: '#/components/schemas/SharedProject'
+            $ref: '#/components/schemas/SharedProjectCatalogItem'
         next_before:
           type: integer
           format: int64

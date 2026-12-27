@@ -389,7 +389,7 @@ export const getCreateSharedProjectUrl = () => {
 
 /**
  * Creates a shared project for the authenticated user.
- * `name`, `url`, and `author` are required. `url` must start with http or https, and must be unique.
+ * `name`, `url`, and `author` are required. `url` must start with http or https, and must be unique within the current account.
  * @summary Create a shared project
  */
 export const createSharedProject = async (
@@ -1277,7 +1277,7 @@ export const getUpdateSharedProjectUrl = (id: number) => {
 
 /**
  * Updates an existing shared project owned by the authenticated user.
- * `name`, `url`, and `author` are required. `url` must start with http or https, and must be unique.
+ * `name`, `url`, and `author` are required. `url` must start with http or https, and must be unique within the current account.
  * @summary Update a shared project
  */
 export const updateSharedProject = async (

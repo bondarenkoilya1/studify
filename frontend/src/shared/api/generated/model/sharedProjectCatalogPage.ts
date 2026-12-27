@@ -18,10 +18,10 @@
  *
  * OpenAPI spec version: 1.0.0
  */
-import type { SharedProject } from "./sharedProject";
+import type { SharedProjectCatalogItem } from "./sharedProjectCatalogItem";
 
 export interface SharedProjectCatalogPage {
-  items: SharedProject[];
+  items: SharedProjectCatalogItem[];
   /** @nullable */
   next_before: number | null;
 }

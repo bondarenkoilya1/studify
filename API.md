@@ -706,7 +706,7 @@ Shared project response:
 | `id` | Positive integer identifier |
 | `user_id` | ID of the user who owns the project |
 | `name` | Required, non-empty string |
-| `url` | Required, valid HTTP/HTTPS URL, unique across all shared projects (`409 Conflict` on duplicate) |
+| `url` | Required, valid HTTP/HTTPS URL, unique within the current account after trimming surrounding whitespace (`409 Conflict` on duplicate) |
 | `author` | Required, non-empty string |
 | `author_avatar_url` | String (can be empty) |
 | `is_public` | Boolean. Defaults to false on create. Omit in an update to preserve existing visibility. |
@@ -726,7 +726,10 @@ Shared project response:
 ```
 
 - If `name` or `author` is empty, or `url` is not a valid HTTP/HTTPS URL, returns `400 Bad Request`.
-- If a project with this `url` already exists, returns `409 Conflict`.
+- Creating or updating a project with the same URL as another project in your
+  own account returns `409 Conflict` with code `shared_project_url_exists`.
+  Saving the same URL in different accounts is independent. Paths, case,
+  query strings, fragments and trailing slashes are preserved.
 
 `PUT /api/shared-projects/{id}` updates an existing shared project owned by the authenticated user and returns `200 OK`. The request body has the same shape as create.
 - Modifying another user's project returns `404 Not Found`.
@@ -736,7 +739,10 @@ Shared project response:
 - `GET /api/shared-projects/catalog` returns `items` and `next_before`.
   Pages have up to 24 entries. Use `?before=<next_before>` for the next page
   when `next_before` is present. The catalog contains only projects whose owner
-  opted to publish them.
+  opted to publish them. Each URL appears once, with the highest-ID public
+  entry providing the title, author and avatar. The `publisher_count` field
+  counts only public owners. Grouping precedes pagination. Private entries
+  never affect the count or the representative.
 
 - `GET /api/shared-projects` returns `200 OK` with an array of all shared projects owned by the authenticated user, ordered by ID descending.
 - `GET /api/shared-projects/{id}` returns `200 OK` with the shared project by its ID. An unknown or private project owned by another user returns `404 Not Found`.

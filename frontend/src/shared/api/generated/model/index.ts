@@ -67,6 +67,7 @@ export * from "./reminderTarget";
 export * from "./reminderTiming";
 export * from "./session";
 export * from "./sharedProject";
+export * from "./sharedProjectCatalogItem";
 export * from "./sharedProjectCatalogPage";
 export * from "./sharedProjectConflictResponse";
 export * from "./sharedProjectRequest";

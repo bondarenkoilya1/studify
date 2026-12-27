@@ -21,6 +21,6 @@
 import type { Error } from "./error";
 
 /**
- * A shared project with this URL already exists.
+ * The current account already saved this URL (code shared_project_url_exists).
  */
 export type SharedProjectConflictResponse = Error;
