@@ -3,6 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 
 import {
+  ApiError,
   createSharedProject,
   getGetSharedProjectCatalogQueryKey,
   getGetSharedProjectQueryKey,
@@ -60,7 +61,21 @@ export function useCreateSharedProjectForm(
         ? updateSharedProject(project.id, data)
         : createSharedProject(data);
     },
-    onError: (error) => {
+    onError: async (error, values) => {
+      if (
+        error instanceof ApiError &&
+        error.code === "shared_project_url_exists"
+      ) {
+        // Another tab may have added the same URL since this form opened.
+        await invalidateGetUserSharedProjects(queryClient);
+        if (form.getValues("url").trim() !== values.url) return;
+        form.setError(
+          "url",
+          { type: "duplicate", message: "Эта ссылка уже сохранена у вас." },
+          { shouldFocus: true },
+        );
+        return;
+      }
       form.setError("root", {
         message: getRequestErrorMessage(
           error,
@@ -69,7 +84,6 @@ export function useCreateSharedProjectForm(
             : "Не удалось создать общий предмет.",
           {
             invalid: "Проверьте ссылку и данные автора.",
-            conflict: "Общий предмет с такой ссылкой уже существует.",
           },
         ),
       });

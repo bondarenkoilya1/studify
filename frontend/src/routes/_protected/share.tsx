@@ -7,6 +7,7 @@ import {
   getGetUserSharedProjectsQueryOptions,
   getSharedProjectCatalog,
   type SharedProject,
+  type SharedProjectCatalogItem,
   useGetUserSharedProjectsSuspense,
 } from "@/shared/api";
 import { getRequestErrorMessage } from "@/shared/api/request-error-message";
@@ -28,7 +29,7 @@ function ProjectCards({
   projects,
   onEdit,
 }: {
-  projects: SharedProject[];
+  projects: (SharedProject | SharedProjectCatalogItem)[];
   onEdit?: (project: SharedProject) => void;
 }) {
   return (
@@ -86,6 +87,11 @@ function ProjectCards({
               />
               <span className="truncate">{project.author}</span>
             </span>
+            {"publisher_count" in project && (
+              <span className="rounded-full bg-muted px-2 py-1">
+                Поделились: {project.publisher_count}
+              </span>
+            )}
             {onEdit && (
               <span>{project.is_public ? "В каталоге" : "Только вам"}</span>
             )}
@@ -195,6 +201,9 @@ function SharePage() {
 
       {editor && (
         <CreateSharedProjectDialog
+          key={editor === "new" ? "new" : editor.id}
+          ownProjects={ownProjects}
+          onEditExisting={setEditor}
           open
           project={editor === "new" ? undefined : editor}
           onOpenChange={(open) => {

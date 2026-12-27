@@ -1862,3 +1862,76 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
     await guest.close();
   }
 });
+
+test("offers the owner's saved project after a URL conflict", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const saved = {
+    id: 32,
+    user_id: 1,
+    name: "Мои конспекты",
+    author: "Студент",
+    author_avatar_url: "",
+    url: "https://example.test/lecture",
+    is_public: false,
+  };
+  await page.route("**/api/auth/session", (route) =>
+    respondWithJSON(route, {
+      authenticated: true,
+      user: { id: 1, email: "notes@example.test" },
+    }),
+  );
+  await page.route("**/api/shared-projects/catalog", (route) =>
+    respondWithJSON(route, {
+      items: [
+        {
+          ...saved,
+          id: 54,
+          user_id: 2,
+          name: "Лекция",
+          author: "Автор",
+          is_public: true,
+          publisher_count: 2,
+        },
+      ],
+      next_before: null,
+    }),
+  );
+  let addedElsewhere = false;
+  await page.route("**/api/shared-projects", (route) => {
+    if (route.request().method() === "POST") {
+      addedElsewhere = true;
+      return respondWithJSON(
+        route,
+        {
+          code: "shared_project_url_exists",
+          message: "you already saved this URL",
+        },
+        409,
+      );
+    }
+    return respondWithJSON(route, addedElsewhere ? [saved] : []);
+  });
+  await page.goto("/share");
+  await expect(page.getByText("Поделились: 2")).toBeVisible();
+  await page.getByRole("button", { name: "Создать общий предмет" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Название", { exact: true }).fill("Повтор");
+  await dialog.getByLabel("Ссылка на проект / материалы").fill(saved.url);
+  await dialog.getByRole("button", { name: "Создать общий предмет" }).click();
+  await expect(
+    dialog.getByText("Эта ссылка уже сохранена у вас."),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("link", { name: "Открыть ссылку" }),
+  ).toHaveAttribute("href", saved.url);
+  await dialog
+    .getByRole("button", { name: "Редактировать сохранённое" })
+    .click();
+  await expect(dialog.getByLabel("Название", { exact: true })).toHaveValue(
+    saved.name,
+  );
+  await expect(dialog.getByLabel("Опубликовать в каталоге")).not.toBeChecked();
+  await expectNoHorizontalOverflow(page);
+});

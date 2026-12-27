@@ -22,6 +22,8 @@ export type CreateSharedProjectDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   project?: SharedProject;
+  ownProjects: SharedProject[];
+  onEditExisting: (project: SharedProject) => void;
   onSaved?: () => void;
 };
 
@@ -29,6 +31,8 @@ export function CreateSharedProjectDialog({
   open,
   onOpenChange,
   project,
+  ownProjects,
+  onEditExisting,
   onSaved,
 }: CreateSharedProjectDialogProps) {
   const form = useCreateSharedProjectForm(project, () => {
@@ -36,6 +40,11 @@ export function CreateSharedProjectDialog({
     onSaved?.();
   });
 
+  const url = form.watch("url").trim();
+  const duplicate =
+    form.formState.errors.url?.type === "duplicate"
+      ? ownProjects.find((item) => item.url === url && item.id !== project?.id)
+      : undefined;
   const useProfileName = form.watch("use_profile_name");
   const useProfileAvatar = form.watch("use_profile_avatar");
 
@@ -86,7 +95,40 @@ export function CreateSharedProjectDialog({
               {...form.register("url")}
             />
             {form.formState.errors.url?.message && (
-              <FormError>{form.formState.errors.url.message}</FormError>
+              <FormError role="alert">
+                {form.formState.errors.url.message}
+              </FormError>
+            )}
+            {duplicate && (
+              <div className="mt-2 space-y-2 rounded-xl border border-border bg-muted/40 p-3">
+                <p className="text-sm font-medium wrap-anywhere">
+                  {duplicate.name}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {duplicate.is_public ? "В каталоге" : "Только вам"} ·{" "}
+                  {duplicate.author}
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <a
+                    href={duplicate.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-medium underline underline-offset-4"
+                  >
+                    Открыть ссылку
+                  </a>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => onEditExisting(duplicate)}
+                  >
+                    Редактировать сохранённое
+                  </Button>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  При переходе к редактированию текущий черновик закроется.
+                </p>
+              </div>
             )}
           </FormField>
 
