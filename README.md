@@ -52,11 +52,15 @@ TOTP_ENCRYPTION_KEY=output-of-openssl-rand-base64-32
 Generate the PostgreSQL password and each JWT secret separately with
 `openssl rand -hex 32`.
 
-Start the stack and apply the migrations:
+Start the stack and wait for PostgreSQL to become healthy. For a database
+created before the migration journal, follow [the adoption steps](SETUP.md#migrations)
+first. Repeating the commands on a journaled database is safe.
 
 ```bash
 make docker-up
+docker compose up -d --wait postgres
 make migrate-up
+make migrate-status
 ```
 
 Default addresses:

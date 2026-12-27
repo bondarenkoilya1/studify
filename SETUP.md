@@ -3,7 +3,7 @@
 ## Requirements
 
 - Docker with the Compose plugin
-- `psql` for running migrations from the root Makefile
+- PostgreSQL client tools (`psql`, plus `createdb`, `dropdb` and `pg_dump` for baseline), and `sha256sum` or `shasum`
 - Go 1.26, only when running or checking the backend outside Docker
 
 ## Docker Compose
@@ -50,8 +50,8 @@ This starts:
 The development stack publishes ports on 127.0.0.1 only. Use localhost
 on the same machine to access these services.
 
-Apply the migrations once, after PostgreSQL is healthy and the database
-is empty. For existing databases, see [Migrations](#migrations) first.
+Once PostgreSQL is healthy, apply pending migrations. For an existing
+database without a journal, see [Migrations](#migrations) first.
 
 ```bash
 make migrate-up
@@ -63,7 +63,7 @@ Useful commands:
 make docker-ps
 make docker-logs
 make docker-down
-make migrate-down
+make migrate-status
 ```
 
 `docker-down` preserves the named volumes. To remove stored data, run
@@ -296,40 +296,62 @@ database and runs against the production image.
 
 ## Migrations
 
-The root migration commands connect through the PostgreSQL host port and run
-the versioned SQL files in order:
+Development, CI and staging run `deploy/staging/migrate.sh`. The Makefile
+connects to 127.0.0.1 using `POSTGRES_HOST_PORT` (4444), `POSTGRES_USER`
+(studify), `POSTGRES_DB` (studify) and the password in `.env`.
 
 ```bash
+make migrate-status
 make migrate-up
-make migrate-down
+make migrate-status
+make migrate-test
 ```
 
-Defaults:
+Status lists applied and pending files without creating a persistent journal.
+Up takes a transaction advisory lock, validates the journal and applies the
+entire pending batch in one transaction. Each row of
+`public.studify_schema_migrations` records the filename, SHA-256 and time.
+Running up again leaves applied files alone. Missing or edited files,
+duplicate versions and gaps introduced behind the recorded head stop the run.
 
-```text
-database: studify
-user:     studify
-host:     127.0.0.1
-port:     4444
-```
+Add a new `backend/migrations/NNNNNN_description.up.sql` file with a higher
+six-digit version. Keep historical files byte-identical. Use transactional
+PostgreSQL SQL without psql commands or transaction boundaries. The runner
+unwraps the legacy first-line BEGIN and final COMMIT. It reserves the dollar
+quote tags `$batch$` and `$script$`. Migration tests use fresh databases inside
+the development Compose PostgreSQL container and exercise concurrent up,
+schema comparison, rollback on failure and restore from a dump.
 
-The migration commands are not a migration-state manager: rerunning `migrate-up`
-against an already migrated database can fail because objects already exist.
+### Existing databases without a journal
 
-Apply the missing migrations through 000021 in order before starting the API.
-For a local database already at 000014, run this command and enter the
-password configured in `POSTGRES_PASSWORD`:
+Stop writers and other schema changes. [Back up the database and files](#backing-up-and-restoring-study-materials)
+and rehearse on a restored copy. Identify the last applied version from
+deployment records and verify data migrations separately. Schema comparisons
+cannot prove that data updates ran. For example, for a database known to be
+at 000014, use the following on the restored copy first.
 
 ```bash
-psql -h 127.0.0.1 -p 4444 -U studify -d studify -W -v ON_ERROR_STOP=1 \
-  -f backend/migrations/000015_normalize_email_lookup.up.sql \
-  -f backend/migrations/000016_queue_deleted_subject_files.up.sql \
-  -f backend/migrations/000017_shared_project_visibility.up.sql \
-  -f backend/migrations/000018_auth_token_timestamps.up.sql \
-  -f backend/migrations/000019_query_indexes.up.sql \
-  -f backend/migrations/000020_mail_outbox.up.sql \
-  -f backend/migrations/000021_study_reminders.up.sql
+make migrate-baseline POSTGRES_DB=studify_restore BASELINE_VERSION=000014
+make migrate-status POSTGRES_DB=studify_restore
+make migrate-up POSTGRES_DB=studify_restore
 ```
+
+Baseline requires permission to create a disposable database. It replays
+the requested prefix there, compares both public schema dumps without
+owners and grants, then records only that prefix under the migration lock.
+It never replays old SQL on the target. A mismatch or an existing journal
+stops adoption. Inspect differences before proceeding. After verifying the
+copy, repeat with the intended database name. Restart the API after up.
+
+### Rollback
+
+A failed batch rolls back automatically. Correct a pending file or the
+environment and rerun up. After a successful commit, prefer a forward fix
+or a compatible previous API image. For incompatible changes, restore the
+pre-release database and files together to a fresh destination, verify
+history against the matching release, and check sign-in and attachments
+before switching. The former bulk `migrate-down` command has been removed.
+See the [staging backup and restore scripts](deploy/staging/README.md#backup-and-restore-drill).
 
 Migration 000015 preserves existing accounts whose addresses differ only by
 case. Users with those addresses continue to sign in with their exact spelling.
@@ -376,7 +398,9 @@ Verify the archive before restoring. Restore the database into a fresh
 database and extract the files into a fresh working directory. Configure an
 isolated API to use both restored artifacts. Use an isolated SMTP inbox for
 the drill. Run these commands against the database server selected through
-the standard PostgreSQL connection environment:
+the standard PostgreSQL connection environment. Use the same PostgreSQL
+major version for the dump, restore tools and server. In development the
+Compose postgres container provides matching tools.
 
 ```bash
 (cd "$studify_backup_dir" && shasum -a 256 -c SHA256SUMS)

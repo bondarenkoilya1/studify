@@ -53,8 +53,15 @@ Take a coordinated backup before updating the release. Build the new Git SHA,
 set it as `STUDIFY_RELEASE` and run Compose `up --wait` again. The migration
 service records applied SQL files and their checksums in PostgreSQL, then the
 API starts. It can rerun against the same release. Its initial run expects a
-fresh schema. Each migration and its journal record commit together with the
-migration batch.
+fresh schema or a [verified baseline](../../SETUP.md#migrations).
+The selected revision supplies both the runner and SQL files. A failed
+batch rolls back its schema changes and journal entries together.
+Inspect the release against the running database without applying changes:
+
+```sh
+docker compose -p studify-staging --env-file .env.staging \
+  -f deploy/staging/compose.yaml run --rm --no-deps migrate status
+```
 
 An image rollback selects the previously built API and edge images while
 retaining the schema and data. Check the older revision for compatibility
