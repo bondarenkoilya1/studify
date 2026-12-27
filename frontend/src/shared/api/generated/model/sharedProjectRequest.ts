@@ -20,12 +20,28 @@
  */
 
 export interface SharedProjectRequest {
-  /** @minLength 1 */
+  /**
+   * Trimmed Unicode text without NUL.
+   * @minLength 1
+   * @maxLength 100
+   */
   name: string;
+  /**
+   * Absolute HTTP(S) URL up to 2048 UTF-8 bytes after trimming.
+   * @maxLength 2048
+   */
   url: string;
-  /** @minLength 1 */
+  /**
+   * Trimmed Unicode text without NUL.
+   * @minLength 1
+   * @maxLength 100
+   */
   author: string;
   /** Defaults to false on create and preserves visibility if omitted on update. */
   is_public?: boolean;
+  /**
+   * Empty, an absolute HTTP(S) URL up to 2048 UTF-8 bytes, or a Studify /static/users/<uuid>.webp path.
+   * @maxLength 2048
+   */
   author_avatar_url?: string;
 }

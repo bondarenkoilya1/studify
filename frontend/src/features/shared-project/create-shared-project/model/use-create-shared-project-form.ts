@@ -17,6 +17,7 @@ import { toast } from "@/shared/ui/sonner";
 import { toAbsoluteUrl } from "@/shared/utils";
 import {
   createSharedProjectSchema,
+  validLabel,
   type CreateSharedProjectFormValues,
 } from "./schema";
 
@@ -27,6 +28,7 @@ export function useCreateSharedProjectForm(
   const queryClient = useQueryClient();
   const { data: user } = useCurrentUser();
   const profileName = user?.email.split("@")[0] ?? "";
+  const canUseProfileName = validLabel(profileName);
   const hasProfileAvatar = Boolean(user?.avatar_url);
 
   const form = useForm<CreateSharedProjectFormValues>({
@@ -35,7 +37,7 @@ export function useCreateSharedProjectForm(
       name: project?.name ?? "",
       url: project?.url ?? "",
       is_public: project?.is_public ?? false,
-      use_profile_name: !project,
+      use_profile_name: !project && canUseProfileName,
       custom_author: project?.author ?? "",
       use_profile_avatar: !project && hasProfileAvatar,
       custom_avatar_url: project?.author_avatar_url ?? "",
@@ -107,6 +109,7 @@ export function useCreateSharedProjectForm(
     isPending: mutation.isPending,
     user,
     profileName,
+    canUseProfileName,
     hasProfileAvatar,
   };
 }

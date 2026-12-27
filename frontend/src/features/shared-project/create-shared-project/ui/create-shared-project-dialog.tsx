@@ -62,7 +62,7 @@ export function CreateSharedProjectDialog({
       </DialogHeader>
 
       <DialogBody>
-        <form onSubmit={form.submit} className="space-y-4">
+        <form noValidate onSubmit={form.submit} className="space-y-4">
           {form.formState.errors.root?.message && (
             <FormError variant="summary">
               {form.formState.errors.root.message}
@@ -150,6 +150,7 @@ export function CreateSharedProjectDialog({
                   render={({ field }) => (
                     <Checkbox
                       id="use-profile-name"
+                      disabled={!form.canUseProfileName}
                       checked={field.value}
                       onCheckedChange={(checked) =>
                         field.onChange(Boolean(checked))
@@ -163,7 +164,7 @@ export function CreateSharedProjectDialog({
                     <span className="text-sm font-medium text-foreground">
                       Использовать имя профиля
                     </span>
-                    {form.profileName && (
+                    {form.canUseProfileName && (
                       <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
                         {form.profileName}
                       </span>
@@ -256,7 +257,7 @@ export function CreateSharedProjectDialog({
                   >
                     <Input
                       id="custom-avatar-url"
-                      type="url"
+                      inputMode="url"
                       placeholder="https://avatars.githubusercontent.com/..."
                       controlSize="medium"
                       aria-invalid={Boolean(

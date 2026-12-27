@@ -2819,20 +2819,28 @@ components:
         name:
           type: string
           minLength: 1
+          maxLength: 100
+          description: Trimmed Unicode text without NUL.
           example: Distributed Systems Notes
         url:
           type: string
           format: uri
+          maxLength: 2048
+          description: Absolute HTTP(S) URL up to 2048 UTF-8 bytes after trimming.
           example: https://github.com/studify-community/distributed-systems
         author:
           type: string
           minLength: 1
+          maxLength: 100
+          description: Trimmed Unicode text without NUL.
           example: Alex River
         is_public:
           type: boolean
           description: Defaults to false on create and preserves visibility if omitted on update.
         author_avatar_url:
           type: string
+          maxLength: 2048
+          description: Empty, an absolute HTTP(S) URL up to 2048 UTF-8 bytes, or a Studify /static/users/<uuid>.webp path.
           example: https://avatars.githubusercontent.com/u/1234567
 
     SharedProjectCatalogItem:

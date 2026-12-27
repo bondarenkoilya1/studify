@@ -705,11 +705,17 @@ Shared project response:
 | --- | --- |
 | `id` | Positive integer identifier |
 | `user_id` | ID of the user who owns the project |
-| `name` | Required, non-empty string |
+| `name` | Required, 1–100 Unicode code points |
 | `url` | Required, valid HTTP/HTTPS URL, unique within the current account after trimming surrounding whitespace (`409 Conflict` on duplicate) |
-| `author` | Required, non-empty string |
-| `author_avatar_url` | String (can be empty) |
+| `author` | Required, 1–100 Unicode code points |
+| `author_avatar_url` | Optional HTTP(S) URL, local `/static/users/<uuid>.webp` path or empty string |
 | `is_public` | Boolean. Defaults to false on create. Omit in an update to preserve existing visibility. |
+
+Create and update trim surrounding whitespace and reject NUL in every text
+field. External links must be absolute HTTP(S) URLs without unescaped spaces
+or control characters. Both URL fields are limited to 2048 UTF-8 bytes after
+trimming. This keeps indexed URLs within the PostgreSQL index entry budget.
+Invalid fields return 400 before any write.
 
 ### Create and update
 
