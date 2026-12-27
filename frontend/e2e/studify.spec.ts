@@ -2016,3 +2016,96 @@ test("keeps email and avatar private by default and waits for external photo con
     });
   expect(JSON.stringify(submitted)).not.toContain("private-name");
 });
+
+test("pilot follows a delivered reminder and removes the exported account", async ({
+  page,
+  request,
+}) => {
+  test.skip(
+    process.env.E2E_PILOT !== "1",
+    "Requires an isolated Mailpit inbox",
+  );
+  test.setTimeout(90_000);
+  const email = await register(page);
+  await page.goto(await confirmationLink(request, email));
+  await expect(
+    page.getByRole("heading", { name: "Почта подтверждена" }),
+  ).toBeVisible();
+
+  const subjectResponse = await page.request.post(`${apiUrl}/api/subjects/`, {
+    data: { name: "Физика" },
+  });
+  expect(subjectResponse.ok()).toBe(true);
+  const { id: subject } = await subjectResponse.json();
+  const name = "Подготовить отчёт";
+  const deadline = new Date(Date.now() + 315_000).toISOString();
+  const taskResponse = await page.request.post(`${apiUrl}/api/tasks/`, {
+    data: {
+      subject_id: subject,
+      name,
+      deadline,
+      type: "other",
+      status: "ongoing",
+      difficulty: "medium",
+      priority: "medium",
+    },
+  });
+  expect(taskResponse.ok()).toBe(true);
+  const { id: task } = await taskResponse.json();
+  const calendar = await page.request.get(`${apiUrl}/api/calendar`, {
+    params: {
+      start_date: deadline.slice(0, 10),
+      end_date: new Date(Date.parse(deadline) + 86400_000)
+        .toISOString()
+        .slice(0, 10),
+      time_zone: "UTC",
+    },
+  });
+  expect((await calendar.json()).tasks).toContainEqual(
+    expect.objectContaining({ id: task, name }),
+  );
+  const reminder = await page.request.put(
+    `${apiUrl}/api/reminders/task/${task}`,
+    {
+      data: { lead_minutes: 5, time_zone: "UTC" },
+    },
+  );
+  expect(reminder.ok()).toBe(true);
+
+  const expected = new URL(`/subjects/${subject}?task=${task}`, page.url())
+    .href;
+  await expect
+    .poll(
+      async () => {
+        const inbox = await request.get(`${mailpit}/api/v1/messages`);
+        const { messages }: { messages: MailSummary[] } = await inbox.json();
+        const item = messages.find((m) =>
+          m.To.some((to) => to.Address === email),
+        );
+        if (!item) return "";
+        const message = await request.get(
+          `${mailpit}/api/v1/message/${item.ID}`,
+        );
+        const { Text }: { Text: string } = await message.json();
+        return (
+          Text.match(/https?:\/\/[^\s]+\/subjects\/\d+\?task=\d+/)?.[0] ?? ""
+        );
+      },
+      { timeout: 40_000, intervals: [1000] },
+    )
+    .toBe(expected);
+  await page.goto(expected);
+  await expect(page.getByRole("article", { name, exact: true })).toBeFocused();
+  await page.goto("/settings/profile");
+  expect((await downloadAccountZip(page)).includes("profile.json")).toBe(true);
+  await page
+    .getByRole("button", { name: "Удалить аккаунт", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Удалить аккаунт?" });
+  await dialog.getByLabel("Текущий пароль", { exact: true }).fill(password);
+  await dialog.getByRole("button", { name: "Удалить навсегда" }).click();
+  await expect(page).toHaveURL(/\/login\/?$/);
+  expect(
+    (await page.request.get(`${apiUrl}/api/users/me/export`)).status(),
+  ).toBe(401);
+});

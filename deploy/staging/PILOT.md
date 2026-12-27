@@ -41,3 +41,21 @@ contents, links containing tokens, authentication codes and raw traces.
 Pause invitations on data loss, cross-account access, repeated readiness
 failure or failed recovery. Preserve the affected release and backup,
 restrict access, investigate and repeat the failed checks before resuming.
+
+## Local rehearsal of ffa8069
+
+The isolated Docker stack used Caddy on HTTPS loopback, a dedicated
+PostgreSQL database and Mailpit. All 13 existing Chromium scenarios passed.
+The opt-in reminder journey passed on Chromium and WebKit, including the
+Pixel 5 and iPhone 13 profiles. Both emulated runs completed a confirmation
+and a reminder through Mailpit, followed by export and account deletion.
+
+The edge returned 404 for probes and metrics. Stopping PostgreSQL left
+liveness at 200 and changed readiness to 503. Readiness recovered after
+restart. The restore drill compared ownership, attachment path, length and
+bytes in a new project. Switching API and edge images from ffa8069 back
+to b84fd6f and forward again preserved the control record. Both versions
+use the same schema.
+
+This rehearsal leaves hosted TLS, real mail delivery, physical devices,
+participant invitations and feedback pending.

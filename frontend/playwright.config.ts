@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { defineConfig, devices } from "@playwright/test";
 
 const webUrl = new URL(process.env.E2E_WEB_URL ?? "http://localhost:5173");
 const apiUrl = process.env.E2E_API_URL ?? "http://localhost:8080";
@@ -13,13 +13,19 @@ if (
   throw new Error("E2E_ALLOW_LOCAL_CA requires a single HTTPS loopback origin");
 }
 
+const browserName =
+  process.env.E2E_BROWSER === "webkit" ? "webkit" : "chromium";
+const mobileProfile =
+  devices[browserName === "webkit" ? "iPhone 13" : "Pixel 5"];
+
 export default defineConfig({
   testDir: "./e2e",
   timeout: 45_000,
   workers: 1,
   use: {
     baseURL: webUrl.origin,
-    browserName: process.env.E2E_BROWSER === "webkit" ? "webkit" : "chromium",
+    ...(process.env.E2E_MOBILE === "1" ? mobileProfile : {}),
+    browserName,
     ignoreHTTPSErrors,
     timezoneId: "UTC",
     trace: "retain-on-failure",
