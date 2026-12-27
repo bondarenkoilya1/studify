@@ -50,6 +50,11 @@ export function RequestError({
       <Button type="button" onClick={onRetry}>
         Повторить
       </Button>
+      {error instanceof SessionRefreshError && error.rotationConflict && (
+        <a className="text-sm underline" href="/login">
+          Войти заново
+        </a>
+      )}
     </div>
   );
 }

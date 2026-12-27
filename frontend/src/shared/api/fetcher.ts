@@ -39,12 +39,18 @@ export const isUnauthorizedError = (error: unknown) =>
   error instanceof ApiError && error.status === 401;
 
 export class SessionRefreshError extends ApiError {
+  readonly rotationConflict: boolean;
+
   constructor(cause: unknown) {
     super(
       cause instanceof ApiError ? cause.status : 0,
       "Не удалось обновить сессию. Попробуйте ещё раз.",
       cause instanceof ApiError ? cause.retryAfter : undefined,
     );
+    this.rotationConflict =
+      cause instanceof ApiError &&
+      cause.status === 409 &&
+      cause.code === "session_already_refreshed";
     this.name = "SessionRefreshError";
     this.cause = cause;
   }

@@ -283,6 +283,9 @@ bun run test:e2e
 If Compose already runs Vite, use `E2E_EXISTING_SERVER=1 bun run test:e2e`.
 Browser tests create accounts and study data in the running API's database.
 The Go test database variable does not redirect browser requests.
+A full run uses the registration quota of eight accounts per IP in 15 minutes.
+Use a fresh isolated API for each run, or wait for the quota to reset before
+repeating the suite on the same instance.
 
 The default addresses are `http://localhost:5173`, `http://localhost:8080`
 and `http://localhost:8025` for the frontend, API and Mailpit. Override them

@@ -862,6 +862,26 @@ test("opens the right home page and recovers the session across two tabs", async
     await secondTab.close();
   }
 
+  await test.step("sign in again after losing the rotation response", async () => {
+    const context = page.context();
+    await context.clearCookies({ name: "access_token" });
+    const refresh = (await context.cookies(apiUrl)).find(
+      ({ name }) => name === "refresh_token",
+    );
+    if (!refresh) throw new Error("Missing refresh cookie");
+
+    // A separate HTTP client receives the new cookies, leaving the browser
+    // with the spent token, as if the response was dropped after commit.
+    const rotated = await request.get(`${apiUrl}/api/auth/session`, {
+      headers: { cookie: `${refresh.name}=${refresh.value}` },
+    });
+    expect(await rotated.json()).toMatchObject({ authenticated: true });
+    await page.goto("/dashboard");
+    await page.getByRole("link", { name: "Войти заново" }).click();
+    await signIn(page, email);
+    await expect(page).toHaveURL(/\/subjects\/?$/);
+  });
+
   await test.step("return to sign-in when the session is gone", async () => {
     const revoked = await page.request.delete(`${apiUrl}/api/auth/sessions/`);
     expect(revoked.status()).toBe(204);

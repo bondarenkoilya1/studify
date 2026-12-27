@@ -66,6 +66,7 @@ it("keeps a persistent rotation conflict retryable", async () => {
   const rejected = expect(getBrowserSession()).rejects.toMatchObject({
     name: "SessionRefreshError",
     status: 409,
+    rotationConflict: true,
   });
   await vi.runAllTimersAsync();
   await rejected;

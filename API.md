@@ -155,7 +155,11 @@ challenge or code returns `401`. A recovery code is consumed only when sign-in s
 or `{"authenticated": true, "user": {...}}` for a signed-in browser. An expired
 access cookie can be replaced if the refresh cookie is valid. If a concurrent
 request rotated the refresh cookie first, retry the `409` response with the
-browser's current cookies.
+browser's current cookies. The browser retries `session_already_refreshed`
+four times with bounded delays. A failed profile read rolls back rotation
+and returns `500` without changing cookies. If the response is lost after
+commit, the old token stays spent. A persistent conflict offers a fresh
+sign-in without clearing cookies another tab may have received.
 
 `POST /api/auth/refresh` rotates the refresh token and sets new cookies for the
 same session. Success: `204 No Content`. Invalid tokens return `401`. If another
