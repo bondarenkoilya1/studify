@@ -134,8 +134,46 @@ Bun lockfile, and builds and scans the API, Caddy edge, and migration
 images with Trivy. Open the workflow's summary or download the
 `go-vulnerabilities`, `bun-vulnerabilities`, and
 `release-image-vulnerabilities` artifacts for the individual findings.
-The scans currently report findings for triage. A malformed report or a
-scanner failure fails its job. [Govulncheck](https://go.dev/doc/security/vuln/) ·
+The security-review job reads all five reports. Missing files, invalid
+reports and scanner failures fail CI. Gitleaks independently blocks findings
+in both the checkout and history. Keep development ports on loopback.
+Grafana's local admin credentials must never be exposed via a tunnel, a
+published interface or a reverse proxy. Staging does not deploy Grafana.
+
+### Reviewing critical findings
+
+Download the artifacts with `gh run download RUN_ID -D reports` and run
+`python3 scripts/security_gate.py reports` from the repository root.
+Review the summary before release. It lists Bun and Trivy critical entries
+and Go call paths. A Go SARIF error describes reachability, not severity.
+Check the advisory, affected code, actual inputs and runtime image. Record
+the evidence in the PR. Unconfirmed findings are informational.
+
+For a confirmed critical issue that affects Studify, copy its exact summary
+key into `scripts/confirmed-critical.json` with an `evidence` field linking
+the review. This blocks CI until fixed. Remove the entry in the fix PR
+once the finding disappears. Stale decisions fail the check.
+
+If a release must proceed temporarily, obtain reviewer approval in the PR
+for an `exception` on that single key. Include the responsible owner, issue,
+mitigation and first blocked UTC date. Remove it when fixed. Extensions
+require a new review. Example with fictional data
+
+```json
+{
+  "bun/example/GHSA-example": {
+    "evidence": "Issue #42 confirms critical impact on the release path",
+    "exception": {
+      "owner": "example-team",
+      "ticket": "#42",
+      "reason": "Affected route disabled pending patch",
+      "expires": "2026-12-31"
+    }
+  }
+}
+```
+
+Scanner references include [Govulncheck](https://go.dev/doc/security/vuln/) ·
 [Bun audit](https://bun.sh/docs/pm/cli/audit) ·
 [Trivy image scans](https://trivy.dev/docs/latest/target/container_image/)
 
