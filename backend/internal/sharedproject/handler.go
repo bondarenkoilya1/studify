@@ -26,14 +26,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	project, err := h.Service.createSharedProject(createSharedProjectInput{
-		UserID:          userID,
-		Name:            req.Name,
-		URL:             req.URL,
-		Author:          req.Author,
-		AuthorAvatarURL: req.AuthorAvatarURL,
-		IsPublic:        req.IsPublic,
-	})
+	project, err := h.Service.createSharedProject(userID, req)
 	if err != nil {
 		handleServiceError(w, r, err)
 		return
@@ -139,15 +132,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	project, err := h.Service.updateSharedProject(updateSharedProjectInput{
-		UserID:          userID,
-		ID:              id,
-		Name:            req.Name,
-		URL:             req.URL,
-		Author:          req.Author,
-		AuthorAvatarURL: req.AuthorAvatarURL,
-		IsPublic:        req.IsPublic,
-	})
+	project, err := h.Service.updateSharedProject(userID, id, req)
 	if err != nil {
 		handleServiceError(w, r, err)
 		return

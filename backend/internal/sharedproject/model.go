@@ -28,25 +28,6 @@ type CatalogPage struct {
 	NextBefore *int64        `json:"next_before"`
 }
 
-type createSharedProjectInput struct {
-	UserID          int64
-	Name            string
-	URL             string
-	Author          string
-	AuthorAvatarURL string
-	IsPublic        *bool
-}
-
-type updateSharedProjectInput struct {
-	UserID          int64
-	ID              int64
-	Name            string
-	URL             string
-	Author          string
-	AuthorAvatarURL string
-	IsPublic        *bool
-}
-
 type sharedProjectRequest struct {
 	Name            string `json:"name"`
 	URL             string `json:"url"`

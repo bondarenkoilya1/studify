@@ -5,29 +5,18 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"net/url"
-	"strings"
 )
 
 func NewService(db *sql.DB) *Service {
 	return &Service{db: db}
 }
 
-func (s *Service) createSharedProject(in createSharedProjectInput) (*SharedProject, error) {
-	in.Name = strings.TrimSpace(in.Name)
-	in.URL = strings.TrimSpace(in.URL)
-	in.Author = strings.TrimSpace(in.Author)
-	in.AuthorAvatarURL = strings.TrimSpace(in.AuthorAvatarURL)
-
-	if in.Name == "" || in.Author == "" {
-		return nil, fmt.Errorf("%w: name and author are required", ErrInvalidInput)
+func (s *Service) createSharedProject(userID int64, in sharedProjectRequest) (*SharedProject, error) {
+	if err := in.validate(); err != nil {
+		return nil, err
 	}
-	if err := validateURL(in.URL); err != nil {
-		return nil, fmt.Errorf("%w: url: %v", ErrInvalidInput, err)
-	}
-
 	project, err := InsertSharedProject(
-		s.db, in.UserID, in.Name, in.URL, in.Author, in.AuthorAvatarURL, in.IsPublic,
+		s.db, userID, in.Name, in.URL, in.Author, in.AuthorAvatarURL, in.IsPublic,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create shared project: %w", err)
@@ -90,21 +79,15 @@ func (s *Service) deleteSharedProject(userID, id int64) error {
 	return nil
 }
 
-func (s *Service) updateSharedProject(in updateSharedProjectInput) (*SharedProject, error) {
-	if in.ID <= 0 {
+func (s *Service) updateSharedProject(userID, id int64, in sharedProjectRequest) (*SharedProject, error) {
+	if id <= 0 {
 		return nil, fmt.Errorf("%w: id must be positive", ErrInvalidInput)
 	}
 
-	in.Name = strings.TrimSpace(in.Name)
-	in.URL = strings.TrimSpace(in.URL)
-	in.Author = strings.TrimSpace(in.Author)
-	in.AuthorAvatarURL = strings.TrimSpace(in.AuthorAvatarURL)
-
-	if err := validateProjectFields(in.Name, in.URL, in.Author); err != nil {
+	if err := in.validate(); err != nil {
 		return nil, err
 	}
-
-	project, err := UpdateSharedProject(s.db, in.UserID, in.ID, in.Name, in.URL, in.Author, in.AuthorAvatarURL, in.IsPublic)
+	project, err := UpdateSharedProject(s.db, userID, id, in.Name, in.URL, in.Author, in.AuthorAvatarURL, in.IsPublic)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrSharedProjectNotFound
@@ -113,25 +96,4 @@ func (s *Service) updateSharedProject(in updateSharedProjectInput) (*SharedProje
 	}
 
 	return project, nil
-}
-
-func validateProjectFields(name, rawURL, author string) error {
-	if name == "" || author == "" {
-		return fmt.Errorf("%w: name and author are required", ErrInvalidInput)
-	}
-	if err := validateURL(rawURL); err != nil {
-		return fmt.Errorf("%w: url: %v", ErrInvalidInput, err)
-	}
-	return nil
-}
-
-func validateURL(raw string) error {
-	u, err := url.ParseRequestURI(raw)
-	if err != nil {
-		return err
-	}
-	if u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") {
-		return errors.New("must be an absolute http or https URL")
-	}
-	return nil
 }
