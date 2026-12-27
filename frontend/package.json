@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "overrides": {
+    "tinypool": "2.1.2"
+  },
   "scripts": {
     "dev": "vite",
     "gen:api": "orval",
