@@ -37,6 +37,19 @@ is `prod` or `production`. Browser clients must send requests with credentials
 Protected routes require a valid `access_token` cookie.
 A missing or invalid token returns `401 Unauthorized`.
 
+### Browser request origins
+
+Every API route except preflight OPTIONS checks browser origin headers before
+authentication or writes. This includes session GET (which can rotate cookies),
+refresh, logout and multipart uploads. A disallowed, null or repeated Origin
+returns 403 with code `origin_forbidden` and no cookie changes.
+
+The API matches Origin exactly against `CORS_ALLOWED_ORIGINS`. Without Origin
+it permits same-origin fetches, rejects same-site and cross-site fetches, and
+checks the referring origin when available. Direct navigation and clients
+without browser source headers (such as command-line clients) remain supported.
+These checks do not replace authentication or resource ownership checks.
+
 ### Auth routes
 
 | Method | Path | Auth | Description |
@@ -716,6 +729,20 @@ field. External links must be absolute HTTP(S) URLs without unescaped spaces
 or control characters. Both URL fields are limited to 2048 UTF-8 bytes after
 trimming. This keeps indexed URLs within the PostgreSQL index entry budget.
 Invalid fields return 400 before any write.
+
+The web form starts private, with the alias Студент and no photo. Using the
+part of an email before @ or attaching a profile avatar requires opting in.
+Publishing shares the author and avatar address. Existing author values are
+preserved when editing. A profile avatar is a reference to a specific image,
+not a subscription to later profile changes. A shared project alone never
+keeps an old photo accessible. The image falls back to initials after the
+profile no longer references it and the browser reloads it.
+
+Local avatar requests require sign-in. Readers can choose to load a third-party
+HTTPS avatar for the current card. The browser sends no referrer and uses
+anonymous CORS. The image host can see the reader's IP and the requesting
+origin. HTTP links remain accepted for compatibility but are not loaded
+externally. The API never fetches these URLs.
 
 ### Create and update
 

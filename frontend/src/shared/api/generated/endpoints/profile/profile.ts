@@ -893,6 +893,7 @@ export const getUploadUserAvatarMutationOptions = <
   TError = ErrorType<
     | Error
     | UnauthorizedResponse
+    | ForbiddenResponse
     | NotFoundResponse
     | ImageTooLargeResponse
     | UnsupportedImageResponse
@@ -941,6 +942,7 @@ export type UploadUserAvatarMutationBody = Blob;
 export type UploadUserAvatarMutationError = ErrorType<
   | Error
   | UnauthorizedResponse
+  | ForbiddenResponse
   | NotFoundResponse
   | ImageTooLargeResponse
   | UnsupportedImageResponse
@@ -955,6 +957,7 @@ export const useUploadUserAvatar = <
   TError = ErrorType<
     | Error
     | UnauthorizedResponse
+    | ForbiddenResponse
     | NotFoundResponse
     | ImageTooLargeResponse
     | UnsupportedImageResponse
@@ -1002,7 +1005,10 @@ export const getDeleteUserAvatarMutationKey = () =>
 
 export const getDeleteUserAvatarMutationOptions = <
   TError = ErrorType<
-    UnauthorizedResponse | NotFoundResponse | InternalErrorResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InternalErrorResponse
   >,
   TContext = unknown,
 >(options?: {
@@ -1043,7 +1049,10 @@ export type DeleteUserAvatarMutationResult = NonNullable<
 >;
 
 export type DeleteUserAvatarMutationError = ErrorType<
-  UnauthorizedResponse | NotFoundResponse | InternalErrorResponse
+  | UnauthorizedResponse
+  | ForbiddenResponse
+  | NotFoundResponse
+  | InternalErrorResponse
 >;
 
 /**
@@ -1051,7 +1060,10 @@ export type DeleteUserAvatarMutationError = ErrorType<
  */
 export const useDeleteUserAvatar = <
   TError = ErrorType<
-    UnauthorizedResponse | NotFoundResponse | InternalErrorResponse
+    | UnauthorizedResponse
+    | ForbiddenResponse
+    | NotFoundResponse
+    | InternalErrorResponse
   >,
   TContext = unknown,
 >(

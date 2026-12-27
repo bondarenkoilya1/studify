@@ -48,6 +48,7 @@ import type {
   ChallengeTokenResponse,
   ConflictResponse,
   CredentialsBody,
+  ForbiddenResponse,
   InternalErrorResponse,
   PayloadTooLargeResponse,
   TooManyRequestsResponse,
@@ -102,7 +103,7 @@ export const getCheckAuthSessionQueryKey = () => {
 
 export const getCheckAuthSessionQueryOptions = <
   TData = Awaited<ReturnType<typeof checkAuthSession>>,
-  TError = ErrorType<void | InternalErrorResponse>,
+  TError = ErrorType<ForbiddenResponse | void | InternalErrorResponse>,
 >(options?: {
   query?: Partial<
     UseQueryOptions<Awaited<ReturnType<typeof checkAuthSession>>, TError, TData>
@@ -127,12 +128,13 @@ export const getCheckAuthSessionQueryOptions = <
 export type CheckAuthSessionQueryResult = NonNullable<
   Awaited<ReturnType<typeof checkAuthSession>>
 >;
-export type CheckAuthSessionQueryError =
-  ErrorType<void | InternalErrorResponse>;
+export type CheckAuthSessionQueryError = ErrorType<
+  ForbiddenResponse | void | InternalErrorResponse
+>;
 
 export function useCheckAuthSession<
   TData = Awaited<ReturnType<typeof checkAuthSession>>,
-  TError = ErrorType<void | InternalErrorResponse>,
+  TError = ErrorType<ForbiddenResponse | void | InternalErrorResponse>,
 >(
   options: {
     query: Partial<
@@ -158,7 +160,7 @@ export function useCheckAuthSession<
 };
 export function useCheckAuthSession<
   TData = Awaited<ReturnType<typeof checkAuthSession>>,
-  TError = ErrorType<void | InternalErrorResponse>,
+  TError = ErrorType<ForbiddenResponse | void | InternalErrorResponse>,
 >(
   options?: {
     query?: Partial<
@@ -184,7 +186,7 @@ export function useCheckAuthSession<
 };
 export function useCheckAuthSession<
   TData = Awaited<ReturnType<typeof checkAuthSession>>,
-  TError = ErrorType<void | InternalErrorResponse>,
+  TError = ErrorType<ForbiddenResponse | void | InternalErrorResponse>,
 >(
   options?: {
     query?: Partial<
@@ -206,7 +208,7 @@ export function useCheckAuthSession<
 
 export function useCheckAuthSession<
   TData = Awaited<ReturnType<typeof checkAuthSession>>,
-  TError = ErrorType<void | InternalErrorResponse>,
+  TError = ErrorType<ForbiddenResponse | void | InternalErrorResponse>,
 >(
   options?: {
     query?: Partial<
@@ -249,7 +251,7 @@ export const invalidateCheckAuthSession = async (
 
 export const getCheckAuthSessionSuspenseQueryOptions = <
   TData = Awaited<ReturnType<typeof checkAuthSession>>,
-  TError = ErrorType<void | InternalErrorResponse>,
+  TError = ErrorType<ForbiddenResponse | void | InternalErrorResponse>,
 >(options?: {
   query?: Partial<
     UseSuspenseQueryOptions<
@@ -286,12 +288,13 @@ export const getCheckAuthSessionSuspenseQueryOptions = <
 export type CheckAuthSessionSuspenseQueryResult = NonNullable<
   Awaited<ReturnType<typeof checkAuthSession>>
 >;
-export type CheckAuthSessionSuspenseQueryError =
-  ErrorType<void | InternalErrorResponse>;
+export type CheckAuthSessionSuspenseQueryError = ErrorType<
+  ForbiddenResponse | void | InternalErrorResponse
+>;
 
 export function useCheckAuthSessionSuspense<
   TData = Awaited<ReturnType<typeof checkAuthSession>>,
-  TError = ErrorType<void | InternalErrorResponse>,
+  TError = ErrorType<ForbiddenResponse | void | InternalErrorResponse>,
 >(
   options: {
     query: Partial<
@@ -309,7 +312,7 @@ export function useCheckAuthSessionSuspense<
 };
 export function useCheckAuthSessionSuspense<
   TData = Awaited<ReturnType<typeof checkAuthSession>>,
-  TError = ErrorType<void | InternalErrorResponse>,
+  TError = ErrorType<ForbiddenResponse | void | InternalErrorResponse>,
 >(
   options?: {
     query?: Partial<
@@ -327,7 +330,7 @@ export function useCheckAuthSessionSuspense<
 };
 export function useCheckAuthSessionSuspense<
   TData = Awaited<ReturnType<typeof checkAuthSession>>,
-  TError = ErrorType<void | InternalErrorResponse>,
+  TError = ErrorType<ForbiddenResponse | void | InternalErrorResponse>,
 >(
   options?: {
     query?: Partial<
@@ -349,7 +352,7 @@ export function useCheckAuthSessionSuspense<
 
 export function useCheckAuthSessionSuspense<
   TData = Awaited<ReturnType<typeof checkAuthSession>>,
-  TError = ErrorType<void | InternalErrorResponse>,
+  TError = ErrorType<ForbiddenResponse | void | InternalErrorResponse>,
 >(
   options?: {
     query?: Partial<
@@ -670,7 +673,7 @@ export const logoutUser = async (
 export const getLogoutUserMutationKey = () => ["logoutUser"] as const;
 
 export const getLogoutUserMutationOptions = <
-  TError = ErrorType<InternalErrorResponse>,
+  TError = ErrorType<ForbiddenResponse | InternalErrorResponse>,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -709,13 +712,15 @@ export type LogoutUserMutationResult = NonNullable<
   Awaited<ReturnType<typeof logoutUser>>
 >;
 
-export type LogoutUserMutationError = ErrorType<InternalErrorResponse>;
+export type LogoutUserMutationError = ErrorType<
+  ForbiddenResponse | InternalErrorResponse
+>;
 
 /**
  * @summary Log out the current user
  */
 export const useLogoutUser = <
-  TError = ErrorType<InternalErrorResponse>,
+  TError = ErrorType<ForbiddenResponse | InternalErrorResponse>,
   TContext = unknown,
 >(
   options?: {
@@ -845,7 +850,9 @@ export const refreshTokens = async (
 export const getRefreshTokensMutationKey = () => ["refreshTokens"] as const;
 
 export const getRefreshTokensMutationOptions = <
-  TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | InternalErrorResponse
+  >,
   TContext = unknown,
 >(options?: {
   mutation?: UseMutationOptions<
@@ -885,14 +892,16 @@ export type RefreshTokensMutationResult = NonNullable<
 >;
 
 export type RefreshTokensMutationError = ErrorType<
-  UnauthorizedResponse | InternalErrorResponse
+  UnauthorizedResponse | ForbiddenResponse | InternalErrorResponse
 >;
 
 /**
  * @summary Rotate refresh token and issue new auth cookies
  */
 export const useRefreshTokens = <
-  TError = ErrorType<UnauthorizedResponse | InternalErrorResponse>,
+  TError = ErrorType<
+    UnauthorizedResponse | ForbiddenResponse | InternalErrorResponse
+  >,
   TContext = unknown,
 >(
   options?: {

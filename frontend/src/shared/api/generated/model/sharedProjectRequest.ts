@@ -40,7 +40,7 @@ export interface SharedProjectRequest {
   /** Defaults to false on create and preserves visibility if omitted on update. */
   is_public?: boolean;
   /**
-   * Empty, an absolute HTTP(S) URL up to 2048 UTF-8 bytes, or a Studify /static/users/<uuid>.webp path.
+   * Empty, an absolute HTTP(S) URL up to 2048 UTF-8 bytes, or a Studify /static/users/<uuid>.webp path. Public projects expose this address. External photos load only on explicit request over HTTPS.
    * @maxLength 2048
    */
   author_avatar_url?: string;

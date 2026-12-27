@@ -60,6 +60,8 @@ paths:
       operationId: checkAuthSession
       security: []
       responses:
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Current session or anonymous visitor.
           content:
@@ -188,6 +190,8 @@ paths:
         - {}
         - refreshCookie: []
       responses:
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '204':
           description: The current session was revoked if present and auth cookies were cleared.
         '500':
@@ -218,6 +222,8 @@ paths:
       security:
         - refreshCookie: []
       responses:
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '204':
           description: Tokens were rotated successfully and the new auth cookies were set.
           headers:
@@ -1717,6 +1723,8 @@ paths:
               type: string
               format: binary
       responses:
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '200':
           description: Avatar saved.
           content:
@@ -1747,6 +1755,8 @@ paths:
       security:
         - accessCookie: []
       responses:
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '204':
           description: Avatar removed.
         '401':
@@ -1882,7 +1892,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Forbidden:
-      description: Action forbidden (e.g. invalid current password).
+      description: Action forbidden, including a failed browser origin check (origin_forbidden) on any API operation.
       content:
         application/json:
           schema:
@@ -2840,7 +2850,7 @@ components:
         author_avatar_url:
           type: string
           maxLength: 2048
-          description: Empty, an absolute HTTP(S) URL up to 2048 UTF-8 bytes, or a Studify /static/users/<uuid>.webp path.
+          description: Empty, an absolute HTTP(S) URL up to 2048 UTF-8 bytes, or a Studify /static/users/<uuid>.webp path. Public projects expose this address. External photos load only on explicit request over HTTPS.
           example: https://avatars.githubusercontent.com/u/1234567
 
     SharedProjectCatalogItem:

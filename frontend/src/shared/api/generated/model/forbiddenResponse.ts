@@ -21,6 +21,6 @@
 import type { Error } from "./error";
 
 /**
- * Action forbidden (e.g. invalid current password).
+ * Action forbidden, including a failed browser origin check (origin_forbidden) on any API operation.
  */
 export type ForbiddenResponse = Error;
