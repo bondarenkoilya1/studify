@@ -1,8 +1,7 @@
+import { localAvatar } from "../../avatar-url";
 import { z } from "zod";
 
 const encoder = new TextEncoder();
-const localAvatar =
-  /^\/static\/users\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.webp$/;
 const maxURLBytes = 2048;
 
 export function validLabel(value: string) {

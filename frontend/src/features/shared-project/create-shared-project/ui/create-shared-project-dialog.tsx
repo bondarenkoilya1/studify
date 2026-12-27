@@ -47,6 +47,11 @@ export function CreateSharedProjectDialog({
       : undefined;
   const useProfileName = form.watch("use_profile_name");
   const useProfileAvatar = form.watch("use_profile_avatar");
+  const author = useProfileName
+    ? form.profileName
+    : form.watch("custom_author")?.trim();
+  const hasAvatar =
+    useProfileAvatar || Boolean(form.watch("custom_avatar_url")?.trim());
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -57,7 +62,7 @@ export function CreateSharedProjectDialog({
           {project ? "Редактирование общего предмета" : "Создать общий предмет"}
         </DialogTitle>
         <DialogDescription>
-          Поделитесь учебным материалом, конспектами или полезным проектом.
+          Сохраните ссылку для себя или опубликуйте её в каталоге.
         </DialogDescription>
       </DialogHeader>
 
@@ -162,7 +167,7 @@ export function CreateSharedProjectDialog({
                 <div className="flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium text-foreground">
-                      Использовать имя профиля
+                      Взять имя из эл. почты
                     </span>
                     {form.canUseProfileName && (
                       <span className="rounded-md bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
@@ -172,8 +177,8 @@ export function CreateSharedProjectDialog({
                   </div>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {useProfileName
-                      ? "Имя автора будет автоматически взято из вашего профиля"
-                      : "Вы можете указать любое другое имя или псевдоним ниже"}
+                      ? "Другие пользователи увидят часть вашего адреса до знака @ при публикации."
+                      : "Можно оставить имя «Студент» или указать псевдоним."}
                   </p>
                 </div>
               </label>
@@ -233,7 +238,7 @@ export function CreateSharedProjectDialog({
                     </span>
                     {form.hasProfileAvatar && (
                       <Avatar
-                        email={form.user?.email ?? "user"}
+                        email="Аватар профиля"
                         avatarUrl={form.user?.avatar_url}
                         size={22}
                       />
@@ -271,7 +276,8 @@ export function CreateSharedProjectDialog({
                       </FormError>
                     )}
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Оставьте пустым, если не хотите прикреплять изображение
+                      Внешние изображения загружаются только по нажатию и только
+                      по HTTPS.
                     </p>
                   </FormField>
                 </div>
@@ -289,8 +295,9 @@ export function CreateSharedProjectDialog({
               <span className="block text-sm font-medium">
                 Опубликовать в каталоге
               </span>
-              <span className="block text-sm text-muted-foreground">
-                Другие пользователи Studify увидят ссылку и данные автора.
+              <span className="block text-sm wrap-anywhere text-muted-foreground">
+                Другие пользователи увидят ссылку и имя «{author || "…"}»
+                {hasAvatar ? ", а также адрес аватара." : "."}
               </span>
             </span>
           </label>

@@ -1935,3 +1935,84 @@ test("offers the owner's saved project after a URL conflict", async ({
   await expect(dialog.getByLabel("Опубликовать в каталоге")).not.toBeChecked();
   await expectNoHorizontalOverflow(page);
 });
+
+test("keeps email and avatar private by default and waits for external photo consent", async ({
+  page,
+}) => {
+  const local = "/static/users/26c15f91-1756-4be7-b4b5-4ea6732dbe11.webp";
+  const external = "https://images.example.test/photo.png";
+  const photoHeaders: Array<Record<string, string>> = [];
+  const image = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+    "base64",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/auth/session", (route) =>
+    respondWithJSON(route, {
+      authenticated: true,
+      user: { id: 1, email: "private-name@example.test", avatar_url: local },
+    }),
+  );
+  await page.route("**" + local, (route) =>
+    route.fulfill({ body: image, contentType: "image/png" }),
+  );
+  await page.route(external, async (route) => {
+    photoHeaders.push(await route.request().allHeaders());
+    await route.fulfill({
+      body: image,
+      contentType: "image/png",
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  const published = {
+    id: 2,
+    user_id: 2,
+    name: "Лекция",
+    url: "https://example.test/lecture",
+    author: "Автор",
+    author_avatar_url: external,
+    is_public: true,
+    publisher_count: 1,
+  };
+  await page.route("**/api/shared-projects/catalog", (route) =>
+    respondWithJSON(route, { items: [published], next_before: null }),
+  );
+  let submitted: Record<string, unknown> | undefined;
+  await page.route("**/api/shared-projects", (route) => {
+    if (route.request().method() === "POST") {
+      submitted = route.request().postDataJSON();
+      return respondWithJSON(route, { ...submitted, id: 1, user_id: 1 }, 201);
+    }
+    return respondWithJSON(route, []);
+  });
+  await page.goto("/share");
+  const button = page.getByRole("button", {
+    name: "Загрузить аватар с images.example.test",
+  });
+  await expect(button).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  expect(photoHeaders).toHaveLength(0);
+  await button.click();
+  await expect.poll(() => photoHeaders.length).toBe(1);
+  expect(photoHeaders[0].referer).toBeUndefined();
+  expect(photoHeaders[0].cookie).toBeUndefined();
+  await page.getByRole("button", { name: "Создать общий предмет" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("#use-profile-name")).not.toBeChecked();
+  await expect(dialog.locator("#use-profile-avatar")).not.toBeChecked();
+  await expect(dialog.getByLabel("Опубликовать в каталоге")).not.toBeChecked();
+  await dialog.getByLabel("Название", { exact: true }).fill("Конспект");
+  await dialog
+    .getByLabel("Ссылка на проект / материалы")
+    .fill("https://example.test/paper");
+  await dialog.getByLabel("Опубликовать в каталоге").check();
+  await dialog.getByRole("button", { name: "Создать общий предмет" }).click();
+  await expect
+    .poll(() => submitted)
+    .toMatchObject({
+      author: "Студент",
+      author_avatar_url: "",
+      is_public: true,
+    });
+  expect(JSON.stringify(submitted)).not.toContain("private-name");
+});

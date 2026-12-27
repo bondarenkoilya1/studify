@@ -17,6 +17,7 @@ import { Avatar } from "@/widgets/avatar";
 import {
   CreateSharedProjectDialog,
   DeleteSharedProjectButton,
+  projectAvatar,
 } from "@/features/shared-project";
 
 export const Route = createFileRoute("/_protected/share")({
@@ -24,6 +25,34 @@ export const Route = createFileRoute("/_protected/share")({
     queryClient.ensureQueryData(getGetUserSharedProjectsQueryOptions()),
   component: SharePage,
 });
+
+function ProjectAvatar({ project }: { project: SharedProject }) {
+  const { local, external } = projectAvatar(project.author_avatar_url);
+  const [approved, setApproved] = useState<string>();
+  if (external && approved !== external.href) {
+    return (
+      <button
+        type="button"
+        title={`Загрузить аватар с ${external.host}`}
+        aria-label={`Загрузить аватар с ${external.host}`}
+        className="flex min-w-0 items-center gap-1 rounded-lg text-xs underline underline-offset-2 focus-visible:ring-2"
+        onClick={() => setApproved(external.href)}
+      >
+        <Avatar email={project.author} size={24} />
+        <span className="truncate">Фото с {external.host}</span>
+      </button>
+    );
+  }
+  return (
+    <Avatar
+      email={project.author}
+      avatarUrl={local ?? external?.href}
+      size={24}
+      referrerPolicy="no-referrer"
+      crossOrigin={external ? "anonymous" : undefined}
+    />
+  );
+}
 
 function ProjectCards({
   projects,
@@ -80,10 +109,9 @@ function ProjectCards({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
             <span className="flex min-w-0 items-center gap-2">
-              <Avatar
-                email={project.author}
-                avatarUrl={project.author_avatar_url}
-                size={24}
+              <ProjectAvatar
+                key={project.author_avatar_url}
+                project={project}
               />
               <span className="truncate">{project.author}</span>
             </span>

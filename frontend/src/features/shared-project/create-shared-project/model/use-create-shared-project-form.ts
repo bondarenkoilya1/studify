@@ -14,7 +14,6 @@ import {
 import { getRequestErrorMessage } from "@/shared/api/request-error-message";
 import { useCurrentUser } from "@/entities/user";
 import { toast } from "@/shared/ui/sonner";
-import { toAbsoluteUrl } from "@/shared/utils";
 import {
   createSharedProjectSchema,
   validLabel,
@@ -37,9 +36,9 @@ export function useCreateSharedProjectForm(
       name: project?.name ?? "",
       url: project?.url ?? "",
       is_public: project?.is_public ?? false,
-      use_profile_name: !project && canUseProfileName,
-      custom_author: project?.author ?? "",
-      use_profile_avatar: !project && hasProfileAvatar,
+      use_profile_name: false,
+      custom_author: project?.author ?? "Студент",
+      use_profile_avatar: false,
       custom_avatar_url: project?.author_avatar_url ?? "",
     },
   });
@@ -54,9 +53,7 @@ export function useCreateSharedProjectForm(
           ? profileName || "Студент"
           : (values.custom_author ?? ""),
         author_avatar_url: values.use_profile_avatar
-          ? user?.avatar_url
-            ? toAbsoluteUrl(user.avatar_url)
-            : ""
+          ? (user?.avatar_url ?? "")
           : (values.custom_avatar_url ?? ""),
       };
       return project

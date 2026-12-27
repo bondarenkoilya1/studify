@@ -282,3 +282,47 @@ func runCleanupUntilCount(t *testing.T, ctx context.Context, db *sql.DB, want in
 		}
 	}
 }
+
+func TestPublishedProjectDoesNotKeepOldAvatarAccessible(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.OpenMigrated(t, ctx)
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll(media.AvatarsDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const first = "1eb95c94-3249-4d90-a8c5-19af60586be7.webp"
+	const next = "70c3d5f5-35e2-4cfb-81aa-c705684ef2d9.webp"
+	// Leave both files on disk so this exercises authorization even if cleanup lags.
+	for _, name := range []string{first, next} {
+		if err := os.WriteFile(filepath.Join(media.AvatarsDir, name), []byte("fixture"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	execAccountFixture(t, ctx, db, `INSERT INTO users (id,email,password_hash,avatar_url)
+ VALUES (1,'owner@example.test','unused',$1),(2,'reader@example.test','unused',NULL)`, media.AvatarsPublicDir+first)
+	execAccountFixture(t, ctx, db, `INSERT INTO shared_projects (user_id,name,url,author,author_avatar_url,is_public)
+ VALUES (1,'Notes','https://example.test/notes','Writer',$1,true)`, media.AvatarsPublicDir+first)
+	h := user.Handler{Service: user.NewService(db, nil)}
+	router := chi.NewRouter()
+	router.Get("/static/users/{filename}", h.DownloadAvatar)
+	check := func(filename string, want int) {
+		t.Helper()
+		r := httptest.NewRequestWithContext(context.WithValue(ctx, httpx.UserIDKey, int64(2)), "GET", media.AvatarsPublicDir+filename, nil)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		if w.Code != want || w.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatalf("avatar %s: %d %v", filename, w.Code, w.Header())
+		}
+	}
+	check(first, 200)
+	if _, err := user.ReplaceUserAvatar(ctx, db, 1, media.AvatarsPublicDir+next); err != nil {
+		t.Fatal(err)
+	}
+	check(first, 404)
+	check(next, 200)
+	execAccountFixture(t, ctx, db, "UPDATE shared_projects SET author_avatar_url=$1", media.AvatarsPublicDir+next)
+	if _, err := user.DeleteUserAvatar(ctx, db, 1); err != nil {
+		t.Fatal(err)
+	}
+	check(next, 404)
+}
