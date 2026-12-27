@@ -56,7 +56,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 35s
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/auth/session"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
       interval: 3s
       timeout: 3s
       retries: 20

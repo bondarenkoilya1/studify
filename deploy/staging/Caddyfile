@@ -20,6 +20,11 @@ https://{$STUDIFY_DOMAIN}:{$STUDIFY_HTTPS_PORT} {
 		X-Frame-Options DENY
 	}
 
+	@internal path /metrics /metrics/* /livez /readyz
+	handle @internal {
+		respond 404
+	}
+
 	@backend path /api /api/* /static /static/*
 	handle @backend {
 		reverse_proxy api:8080

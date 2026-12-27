@@ -25,7 +25,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-func newRouter(h *Handler, corsOrigins []string, reg *prometheus.Registry, m *Metrics) http.Handler {
+func newRouter(h *Handler, ping databasePing, corsOrigins []string, reg *prometheus.Registry, m *Metrics) http.Handler {
 	r := chi.NewRouter()
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
@@ -62,6 +62,8 @@ func newRouter(h *Handler, corsOrigins []string, reg *prometheus.Registry, m *Me
 	} else {
 		r.Use(chiMiddleware.ClientIPFromRemoteAddr)
 	}
+	r.Get("/livez", live)
+	r.Get("/readyz", ready(ping))
 	limits := middlewares.NewAuthLimiter()
 
 	if h.Config.MetricsAddr == "" {

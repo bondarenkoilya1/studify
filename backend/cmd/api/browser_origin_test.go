@@ -16,7 +16,7 @@ func TestAPIOriginPolicy(t *testing.T) {
 	const frontend = "https://app.example.test"
 	h := &Handler{Config: &config.Config{}, Auth: &auth.Handler{Cookies: token.NewCookies(true, time.Minute, time.Hour)}, Session: &session.Handler{}}
 	registry, metrics := initPrometheus()
-	server := httptest.NewTLSServer(newRouter(h, []string{frontend}, registry, metrics))
+	server := httptest.NewTLSServer(newRouter(h, nil, []string{frontend}, registry, metrics))
 	defer server.Close()
 	send := func(method, path string, headers http.Header, want int) {
 		t.Helper()

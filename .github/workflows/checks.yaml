@@ -213,7 +213,7 @@ jobs:
             -e SMTP_HOST=127.0.0.1 -e SMTP_PORT=1025 \
             -e "DATABASE_URL=postgres://studify:fixture-only@127.0.0.1:5432/studify?sslmode=disable" \
             studify-api:e2e
-          curl --fail --silent --show-error --retry 15 --retry-connrefused http://127.0.0.1:8080/api/auth/session
+          curl --fail --silent --show-error --retry 15 --retry-connrefused http://127.0.0.1:8080/readyz
       - name: Install Chromium and run browser tests
         working-directory: frontend
         run: |

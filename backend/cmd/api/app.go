@@ -201,7 +201,7 @@ func newApplication(ctx context.Context, cfg *config.Config, reg *prometheus.Reg
 	return &application{
 		addr:     cfg.ServerAddr,
 		db:       db,
-		router:   newRouter(h, cfg.CORSOrigins, reg, m),
+		router:   newRouter(h, db.PingContext, cfg.CORSOrigins, reg, m),
 		subjects: subjectService,
 		mail:     mailService,
 	}, nil
