@@ -1,6 +1,7 @@
 package sharedproject
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -26,7 +27,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	project, err := h.Service.createSharedProject(userID, req)
+	project, err := h.Service.createSharedProject(r.Context(), userID, req)
 	if err != nil {
 		handleServiceError(w, r, err)
 		return
@@ -48,7 +49,7 @@ func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	project, err := h.Service.getSharedProjectByID(userID, id)
+	project, err := h.Service.getSharedProjectByID(r.Context(), userID, id)
 	if err != nil {
 		handleServiceError(w, r, err)
 		return
@@ -64,7 +65,7 @@ func (h *Handler) GetUserProjects(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	projects, err := h.Service.getSharedProjectsByUserID(userID)
+	projects, err := h.Service.getSharedProjectsByUserID(r.Context(), userID)
 	if err != nil {
 		handleServiceError(w, r, err)
 		return
@@ -105,7 +106,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.Service.deleteSharedProject(userID, id); err != nil {
+	if err := h.Service.deleteSharedProject(r.Context(), userID, id); err != nil {
 		handleServiceError(w, r, err)
 		return
 	}
@@ -132,7 +133,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	project, err := h.Service.updateSharedProject(userID, id, req)
+	project, err := h.Service.updateSharedProject(r.Context(), userID, id, req)
 	if err != nil {
 		handleServiceError(w, r, err)
 		return
@@ -143,6 +144,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 func handleServiceError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, context.Canceled) && r.Context().Err() == context.Canceled:
+		// The client has disconnected. There is no HTTP error to send.
+		return
 	case errors.Is(err, ErrInvalidInput):
 		httpx.WriteError(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, ErrSharedProjectNotFound):

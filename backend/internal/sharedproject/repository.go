@@ -18,34 +18,34 @@ func scanSharedProject(scanner interface{ Scan(dest ...any) error }) (*SharedPro
 	return p, nil
 }
 
-func InsertSharedProject(db internal.DBTX, userID int64, name, url, author, authorAvatarURL string, isPublic *bool) (*SharedProject, error) {
+func InsertSharedProject(ctx context.Context, db internal.DBTX, userID int64, name, url, author, authorAvatarURL string, isPublic *bool) (*SharedProject, error) {
 	const query = `
 		INSERT INTO shared_projects (user_id, name, url, author, author_avatar_url, is_public)
 		VALUES ($1, $2, $3, $4, $5, COALESCE($6, false))
 		RETURNING id, user_id, name, url, author, author_avatar_url, is_public;
 	`
 
-	p, err := scanSharedProject(db.QueryRow(query, userID, name, url, author, authorAvatarURL, isPublic))
+	p, err := scanSharedProject(db.QueryRowContext(ctx, query, userID, name, url, author, authorAvatarURL, isPublic))
 	if err != nil {
 		return nil, fmt.Errorf("insert shared project: %w", normalizeUniqueSharedProjectError(err))
 	}
 	return p, nil
 }
 
-func GetSharedProjectByID(db internal.DBTX, id, userID int64) (*SharedProject, error) {
+func GetSharedProjectByID(ctx context.Context, db internal.DBTX, id, userID int64) (*SharedProject, error) {
 	const query = `
 		SELECT id, user_id, name, url, author, author_avatar_url, is_public
 		FROM shared_projects WHERE id = $1 AND (is_public OR user_id = $2);
 	`
 
-	p, err := scanSharedProject(db.QueryRow(query, id, userID))
+	p, err := scanSharedProject(db.QueryRowContext(ctx, query, id, userID))
 	if err != nil {
 		return nil, fmt.Errorf("get shared project by id: %w", err)
 	}
 	return p, nil
 }
 
-func GetSharedProjectsByUserID(db internal.DBTX, userID int64) ([]SharedProject, error) {
+func GetSharedProjectsByUserID(ctx context.Context, db internal.DBTX, userID int64) ([]SharedProject, error) {
 	const query = `
        SELECT id, user_id, name, url, author, author_avatar_url, is_public
        FROM shared_projects
@@ -53,7 +53,7 @@ func GetSharedProjectsByUserID(db internal.DBTX, userID int64) ([]SharedProject,
        ORDER BY id DESC;
     `
 
-	rows, err := db.Query(query, userID)
+	rows, err := db.QueryContext(ctx, query, userID)
 	if err != nil {
 		return nil, fmt.Errorf("get shared projects by user id: %w", err)
 	}
@@ -110,7 +110,7 @@ func scanSharedProjects(rows *sql.Rows) ([]SharedProject, error) {
 	return projects, nil
 }
 
-func UpdateSharedProject(db internal.DBTX, userID, id int64, name, url, author, authorAvatarURL string, isPublic *bool) (*SharedProject, error) {
+func UpdateSharedProject(ctx context.Context, db internal.DBTX, userID, id int64, name, url, author, authorAvatarURL string, isPublic *bool) (*SharedProject, error) {
 	const query = `
 		UPDATE shared_projects
 		SET name = $1, url = $2, author = $3, author_avatar_url = $4, is_public = COALESCE($7, is_public)
@@ -118,15 +118,15 @@ func UpdateSharedProject(db internal.DBTX, userID, id int64, name, url, author, 
 		RETURNING id, user_id, name, url, author, author_avatar_url, is_public;
 	`
 
-	project, err := scanSharedProject(db.QueryRow(query, name, url, author, authorAvatarURL, id, userID, isPublic))
+	project, err := scanSharedProject(db.QueryRowContext(ctx, query, name, url, author, authorAvatarURL, id, userID, isPublic))
 	if err != nil {
 		return nil, fmt.Errorf("update shared project: %w", normalizeUniqueSharedProjectError(err))
 	}
 	return project, nil
 }
 
-func DeleteSharedProjectByID(db internal.DBTX, userID, id int64) error {
-	result, err := db.Exec(`DELETE FROM shared_projects WHERE id = $1 AND user_id = $2;`, id, userID)
+func DeleteSharedProjectByID(ctx context.Context, db internal.DBTX, userID, id int64) error {
+	result, err := db.ExecContext(ctx, `DELETE FROM shared_projects WHERE id = $1 AND user_id = $2;`, id, userID)
 	if err != nil {
 		return fmt.Errorf("delete shared project: %w", err)
 	}

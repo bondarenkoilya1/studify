@@ -11,12 +11,12 @@ func NewService(db *sql.DB) *Service {
 	return &Service{db: db}
 }
 
-func (s *Service) createSharedProject(userID int64, in sharedProjectRequest) (*SharedProject, error) {
+func (s *Service) createSharedProject(ctx context.Context, userID int64, in sharedProjectRequest) (*SharedProject, error) {
 	if err := in.validate(); err != nil {
 		return nil, err
 	}
 	project, err := InsertSharedProject(
-		s.db, userID, in.Name, in.URL, in.Author, in.AuthorAvatarURL, in.IsPublic,
+		ctx, s.db, userID, in.Name, in.URL, in.Author, in.AuthorAvatarURL, in.IsPublic,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("create shared project: %w", err)
@@ -25,12 +25,12 @@ func (s *Service) createSharedProject(userID int64, in sharedProjectRequest) (*S
 	return project, nil
 }
 
-func (s *Service) getSharedProjectByID(userID, id int64) (*SharedProject, error) {
+func (s *Service) getSharedProjectByID(ctx context.Context, userID, id int64) (*SharedProject, error) {
 	if id <= 0 {
 		return nil, fmt.Errorf("%w: id must be positive", ErrInvalidInput)
 	}
 
-	project, err := GetSharedProjectByID(s.db, id, userID)
+	project, err := GetSharedProjectByID(ctx, s.db, id, userID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrSharedProjectNotFound
@@ -41,8 +41,8 @@ func (s *Service) getSharedProjectByID(userID, id int64) (*SharedProject, error)
 	return project, nil
 }
 
-func (s *Service) getSharedProjectsByUserID(userID int64) ([]SharedProject, error) {
-	projects, err := GetSharedProjectsByUserID(s.db, userID)
+func (s *Service) getSharedProjectsByUserID(ctx context.Context, userID int64) ([]SharedProject, error) {
+	projects, err := GetSharedProjectsByUserID(ctx, s.db, userID)
 	if err != nil {
 		return nil, fmt.Errorf("get shared projects by user id: %w", err)
 	}
@@ -64,12 +64,12 @@ func (s *Service) getCatalog(ctx context.Context, before int64) (*CatalogPage, e
 	return page, nil
 }
 
-func (s *Service) deleteSharedProject(userID, id int64) error {
+func (s *Service) deleteSharedProject(ctx context.Context, userID, id int64) error {
 	if id <= 0 {
 		return fmt.Errorf("%w: id must be positive", ErrInvalidInput)
 	}
 
-	if err := DeleteSharedProjectByID(s.db, userID, id); err != nil {
+	if err := DeleteSharedProjectByID(ctx, s.db, userID, id); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrSharedProjectNotFound
 		}
@@ -79,7 +79,7 @@ func (s *Service) deleteSharedProject(userID, id int64) error {
 	return nil
 }
 
-func (s *Service) updateSharedProject(userID, id int64, in sharedProjectRequest) (*SharedProject, error) {
+func (s *Service) updateSharedProject(ctx context.Context, userID, id int64, in sharedProjectRequest) (*SharedProject, error) {
 	if id <= 0 {
 		return nil, fmt.Errorf("%w: id must be positive", ErrInvalidInput)
 	}
@@ -87,7 +87,7 @@ func (s *Service) updateSharedProject(userID, id int64, in sharedProjectRequest)
 	if err := in.validate(); err != nil {
 		return nil, err
 	}
-	project, err := UpdateSharedProject(s.db, userID, id, in.Name, in.URL, in.Author, in.AuthorAvatarURL, in.IsPublic)
+	project, err := UpdateSharedProject(ctx, s.db, userID, id, in.Name, in.URL, in.Author, in.AuthorAvatarURL, in.IsPublic)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrSharedProjectNotFound
