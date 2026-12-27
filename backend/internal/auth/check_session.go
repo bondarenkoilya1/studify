@@ -42,7 +42,7 @@ func (h *Handler) CheckSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pair, err := h.Service.refreshTokens(r.Context(), refresh, session.InputFromRequest(r))
+	rotated, err := h.Service.refreshTokens(r.Context(), refresh, session.InputFromRequest(r))
 	switch {
 	case errors.Is(err, errRefreshReplaced):
 		// The browser may be receiving new cookies from another tab.
@@ -57,15 +57,8 @@ func (h *Handler) CheckSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	current, err := h.Service.userFromAccess(r.Context(), pair.Access)
-	if err != nil {
-		sessionCheckFailed(w, r, err)
-		return
-	}
-	if current != nil {
-		h.Cookies.Set(w, pair)
-	}
-	util.WriteJSON(w, r, http.StatusOK, sessionResponse{Authenticated: current != nil, User: current})
+	h.Cookies.Set(w, rotated.pair)
+	util.WriteJSON(w, r, http.StatusOK, sessionResponse{Authenticated: true, User: rotated.current})
 }
 
 func (s *Service) userFromAccess(ctx context.Context, raw token.AccessToken) (*user.User, error) {

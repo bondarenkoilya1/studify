@@ -173,7 +173,7 @@ func (h *Handler) RefreshTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	pair, err := h.Service.refreshTokens(r.Context(), refreshToken, session.InputFromRequest(r))
+	rotated, err := h.Service.refreshTokens(r.Context(), refreshToken, session.InputFromRequest(r))
 	if err != nil {
 		switch {
 		case errors.Is(err, errRefreshReplaced):
@@ -189,7 +189,7 @@ func (h *Handler) RefreshTokens(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	h.Cookies.Set(w, pair)
+	h.Cookies.Set(w, rotated.pair)
 
 	w.WriteHeader(http.StatusNoContent)
 }

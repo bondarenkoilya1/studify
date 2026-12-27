@@ -211,29 +211,34 @@ func (s *Service) logout(ctx context.Context, refreshToken token.RefreshToken) e
 	return tx.Commit()
 }
 
-func (s *Service) refreshTokens(ctx context.Context, refreshToken token.RefreshToken, client session.Input) (token.Pair, error) {
+type rotatedSession struct {
+	pair    token.Pair
+	current *user.User
+}
+
+func (s *Service) refreshTokens(ctx context.Context, refreshToken token.RefreshToken, client session.Input) (*rotatedSession, error) {
 	userID, tokenID, err := s.tokenManager.ParseRefresh(refreshToken)
 	if err != nil {
-		return token.Pair{}, ErrInvalidToken
+		return nil, ErrInvalidToken
 	}
 	tx, err := session.BeginForUser(ctx, s.db, int64(userID))
 	if errors.Is(err, sql.ErrNoRows) {
-		return token.Pair{}, ErrTokenNotFound
+		return nil, ErrTokenNotFound
 	}
 	if err != nil {
-		return token.Pair{}, err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	record, err := storedRefreshToken(ctx, tx, refreshToken, userID, tokenID)
 	if err != nil {
-		return token.Pair{}, err
+		return nil, err
 	}
 	if record.ReplacedByTokenID != nil && record.SessionID.Valid {
-		return token.Pair{}, errRefreshReplaced
+		return nil, errRefreshReplaced
 	}
 	if record.RevokedAt != nil || !record.ExpiresAt.After(time.Now()) {
-		return token.Pair{}, ErrInvalidToken
+		return nil, ErrInvalidToken
 	}
 
 	sessionID := record.SessionID.Int64
@@ -241,22 +246,31 @@ func (s *Service) refreshTokens(ctx context.Context, refreshToken token.RefreshT
 		sessionID, err = insertSession(ctx, tx, userID, client)
 	} else {
 		err = session.TouchSession(ctx, tx, sessionID, int64(userID))
+		if errors.Is(err, session.ErrNotFoundSession) {
+			return nil, ErrInvalidToken
+		}
 	}
 	if err != nil {
-		return token.Pair{}, err
+		return nil, err
 	}
 
 	pair, replacementID, err := s.issueTokens(ctx, tx, userID, sessionID)
 	if err != nil {
-		return token.Pair{}, err
+		return nil, err
 	}
 	if err := token.ReplaceRefreshToken(ctx, tx, string(tokenID), string(replacementID), sessionID); err != nil {
-		return token.Pair{}, err
+		return nil, err
+	}
+	// A failed profile read must roll back the rotation. After commit the
+	// old cookie is spent and the handler must be ready to send the new pair.
+	current, err := user.GetUserByIDContext(ctx, tx, int64(userID))
+	if err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return token.Pair{}, fmt.Errorf("commit refresh transaction: %w", err)
+		return nil, fmt.Errorf("commit refresh transaction: %w", err)
 	}
-	return pair, nil
+	return &rotatedSession{pair: pair, current: current}, nil
 }
 
 func storedRefreshToken(ctx context.Context, q internal.DBTX, raw token.RefreshToken, userID internal.UserID, id token.TokenID) (*token.RefreshTokenRecord, error) {

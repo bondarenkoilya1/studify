@@ -111,11 +111,21 @@ func DeleteSessionsByUserID(ctx context.Context, db internal.DBTX, userID int64)
 }
 
 func TouchSession(ctx context.Context, db internal.DBTX, id, userID int64) error {
-	_, err := db.ExecContext(ctx, `
+	result, err := db.ExecContext(ctx, `
 		UPDATE sessions SET last_login = NOW()
 		WHERE id = $1 AND user_id = $2
 	`, id, userID)
-	return err
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFoundSession
+	}
+	return nil
 }
 
 // Excludes historical metadata-only rows and sessions whose refresh token expired.

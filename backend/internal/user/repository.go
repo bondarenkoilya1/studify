@@ -50,7 +50,7 @@ func GetUserByID(db *sql.DB, id int64) (*User, error) {
 	return GetUserByIDContext(context.Background(), db, id)
 }
 
-func GetUserByIDContext(ctx context.Context, db *sql.DB, id int64) (*User, error) {
+func GetUserByIDContext(ctx context.Context, db internal.DBTX, id int64) (*User, error) {
 	return getUserByID(ctx, db, id, false)
 }
 
