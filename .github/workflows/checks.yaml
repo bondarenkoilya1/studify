@@ -74,6 +74,11 @@ jobs:
         with:
           bun-version: 1.4.0
       - run: bun install --frozen-lockfile
+      - name: Check that the generated OpenAPI client is current
+        run: |
+          bun run gen:api
+          git add -N -- src/shared/api/generated
+          git diff --exit-code HEAD -- src/shared/api/generated
       - run: bun run lint
       - run: bun run test
       - run: bun run build
@@ -137,7 +142,7 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
         env:
           POSTGRES_DB: studify
           POSTGRES_USER: studify
