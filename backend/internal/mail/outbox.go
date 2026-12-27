@@ -74,7 +74,7 @@ func (s *Service) deliverBatch(ctx context.Context, recordDelivery func(string))
 }
 
 func (s *Service) deliverNext(ctx context.Context, recordDelivery func(string)) (bool, error) {
-	// Lease the job longer than the SMTP timeout without holding a connection during SMTP.
+	// Lease the job longer than the SMTP timeout before taking the account lock.
 	var id, userID int64
 	var attempt int
 	var payload []byte
@@ -123,6 +123,27 @@ func (s *Service) deliverNext(ctx context.Context, recordDelivery func(string)) 
 	}
 	if err != nil {
 		return true, fmt.Errorf("check mail delivery account: %w", err)
+	}
+	// The account lock may have waited behind a transaction that changed the
+	// reminder. Use a fresh snapshot after the wait. Once SMTP starts we can
+	// no longer retract the message or guarantee exactly-once delivery.
+	var current bool
+	err = owner.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM mail_outbox m
+			WHERE m.id = $1 AND m.attempts = $2 AND m.expires_at > clock_timestamp()
+				AND m.next_attempt_at > clock_timestamp()
+				AND (m.reminder_id IS NULL OR `+currentReminder+`)
+				AND (m.token_hash IS NULL OR EXISTS (
+					SELECT 1 FROM auth_tokens t WHERE t.token_hash = m.token_hash
+					AND t.user_id = m.user_id AND t.expires_at > clock_timestamp()
+				))
+		)`, id, attempt).Scan(&current)
+	if err != nil {
+		return true, fmt.Errorf("recheck leased email: %w", err)
+	}
+	if !current {
+		return true, nil
 	}
 	sendErr := s.mailer.send(ctx, mail.Recipient, mail.Subject, mail.Body)
 	_ = owner.Rollback()

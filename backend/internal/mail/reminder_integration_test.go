@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"net"
@@ -25,23 +26,7 @@ func TestCanceledStudyReminderDoesNotRetry(t *testing.T) {
 	defer cancel()
 	db := testdb.OpenMigrated(t, ctx)
 
-	var userID, taskID, reminderID int64
-	err := db.QueryRowContext(ctx, `
-		WITH account AS (
-			INSERT INTO users (email, password_hash, is_email_verified)
-			VALUES ('student@example.com', 'fixture', true) RETURNING id
-		), subject AS (
-			INSERT INTO subjects (user_id, name) SELECT id, 'Mathematics' FROM account RETURNING id
-		), task AS (
-			INSERT INTO tasks (subject_id, name, type, deadline)
-			SELECT id, 'Exercises', 'other', clock_timestamp() + interval '10 minutes' FROM subject RETURNING id
-		)
-		INSERT INTO study_reminders (task_id, lead_minutes, time_zone)
-		SELECT id, 30, 'UTC' FROM task RETURNING (SELECT id FROM account), task_id, id
-	`).Scan(&userID, &taskID, &reminderID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	userID, taskID, reminderID := dueReminder(t, ctx, db)
 
 	mailer, connections := temporarilyUnavailableSMTP(t, ctx)
 	service, err := NewService(db, mailer, &config.Config{
@@ -125,4 +110,89 @@ func temporarilyUnavailableSMTP(t *testing.T, ctx context.Context) (*Mailer, *at
 		<-done
 	})
 	return NewMailer(listener.Addr().String(), "sender@example.com", "", ""), connections
+}
+
+func dueReminder(t *testing.T, ctx context.Context, db *sql.DB) (int64, int64, int64) {
+	t.Helper()
+	var userID, taskID, reminderID int64
+	err := db.QueryRowContext(ctx, `
+		WITH account AS (
+			INSERT INTO users (email, password_hash, is_email_verified)
+			VALUES ('student@example.com', 'fixture', true) RETURNING id
+		), subject AS (
+			INSERT INTO subjects (user_id, name) SELECT id, 'Mathematics' FROM account RETURNING id
+		), task AS (
+			INSERT INTO tasks (subject_id, name, type, deadline)
+			SELECT id, 'Exercises', 'other', clock_timestamp() + interval '10 minutes' FROM subject RETURNING id
+		)
+		INSERT INTO study_reminders (task_id, lead_minutes, time_zone)
+		SELECT id, 30, 'UTC' FROM task RETURNING (SELECT id FROM account), task_id, id
+	`).Scan(&userID, &taskID, &reminderID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return userID, taskID, reminderID
+}
+
+func TestReminderChangedWhileLeased(t *testing.T) {
+	for name, change := range map[string]string{
+		"cancel": "DELETE FROM study_reminders WHERE task_id=$1",
+		"move":   "UPDATE tasks SET deadline=deadline+interval '1 day' WHERE id=$1",
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			db := testdb.OpenMigrated(t, ctx)
+			uid, taskID, _ := dueReminder(t, ctx, db)
+			mailer, connections := temporarilyUnavailableSMTP(t, ctx)
+			service, err := NewService(db, mailer, &config.Config{AppURL: "http://localhost", TOTPEncryptionKey: make([]byte, 32)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := service.queueStudyReminder(ctx); err != nil || !ok {
+				t.Fatalf("queue: %v %v", ok, err)
+			}
+			// Pause delivery at the account check, after the lease has committed.
+			tx, err := db.BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if _, err = tx.ExecContext(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", uid); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { _, err := service.deliverNext(ctx, func(string) {}); done <- err }()
+			for {
+				var attempts int
+				if err = db.QueryRowContext(ctx, "SELECT attempts FROM mail_outbox").Scan(&attempts); err != nil {
+					t.Fatal(err)
+				}
+				if attempts == 1 {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if _, err = tx.ExecContext(ctx, change, taskID); err != nil {
+				t.Fatal(err)
+			}
+			if err = tx.Commit(); err != nil {
+				t.Fatal(err)
+			}
+			if err = <-done; err != nil {
+				t.Fatal(err)
+			}
+			if connections.Load() != 0 {
+				t.Fatal("stale reminder reached SMTP")
+			}
+			if err = service.deliverBatch(ctx, func(string) {}); err != nil {
+				t.Fatal(err)
+			}
+			var count int
+			if err = db.QueryRowContext(ctx, "SELECT count(*) FROM mail_outbox").Scan(&count); err != nil || count != 0 {
+				t.Fatalf("obsolete backlog=%d err=%v", count, err)
+			}
+		})
+	}
 }
