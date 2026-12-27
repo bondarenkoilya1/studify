@@ -13,10 +13,11 @@ ifeq ($(strip $(POSTGRES_HOST_PORT)),)
 POSTGRES_HOST_PORT = 4444
 endif
 
-MIGRATIONS_DIR = backend/migrations
-MIGRATE_PSQL = PGPASSWORD="$$POSTGRES_PASSWORD" psql -h 127.0.0.1 -p "$(POSTGRES_HOST_PORT)" -U "$(POSTGRES_USER)" -d "$(POSTGRES_DB)" -v ON_ERROR_STOP=1
+MIGRATE_ENV = PGHOST=127.0.0.1 PGPORT="$(POSTGRES_HOST_PORT)" PGUSER="$(POSTGRES_USER)" \
+  PGDATABASE="$(POSTGRES_DB)" PGPASSWORD="$$POSTGRES_PASSWORD" \
+  MIGRATIONS_DIR=backend/migrations
 
-.PHONY: env check-docker-env check-postgres-env docker-up docker-down docker-ps docker-logs migrate-up migrate-down backend-run backend-test
+.PHONY: env check-docker-env check-postgres-env docker-up docker-down docker-ps docker-logs migrate-up migrate-status migrate-baseline migrate-test backend-run backend-test
 
 env:
 	test -f .env || (umask 077 && cp .env.example .env)
@@ -41,49 +42,14 @@ docker-ps:
 docker-logs:
 	docker compose logs -f
 
-migrate-up: check-postgres-env
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000001_create_users_table.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000002_create_subjects_table.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000003_create_tasks_table.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000004_create_refresh_tokens_table.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000005_create_auth_tokens.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000007_create_recovery_codes.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000008_create_lecturers_table.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000009_create_subjects_files_table.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000010_create_shared_projects_table.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000011_create_sessions_table.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000012_activate_new_recovery_codes.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000013_add_task_calendar_dates.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000014_link_refresh_tokens_to_sessions.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000015_normalize_email_lookup.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000016_queue_deleted_subject_files.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000017_shared_project_visibility.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000018_auth_token_timestamps.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000019_query_indexes.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000020_mail_outbox.up.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000021_study_reminders.up.sql
+migrate-up migrate-status migrate-baseline: check-postgres-env
+	@$(MIGRATE_ENV) sh deploy/staging/migrate.sh $(@:migrate-%=%)
 
-migrate-down: check-postgres-env
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000021_study_reminders.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000020_mail_outbox.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000019_query_indexes.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000018_auth_token_timestamps.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000017_shared_project_visibility.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000016_queue_deleted_subject_files.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000015_normalize_email_lookup.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000014_link_refresh_tokens_to_sessions.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000013_add_task_calendar_dates.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000012_activate_new_recovery_codes.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000011_create_sessions_table.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000010_create_shared_projects_table.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000009_create_subjects_files_table.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000008_create_lecturers_table.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000007_create_recovery_codes.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000005_create_auth_tokens.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000004_create_refresh_tokens_table.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000003_create_tasks_table.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000002_create_subjects_table.down.sql
-	$(MIGRATE_PSQL) -f $(MIGRATIONS_DIR)/000001_create_users_table.down.sql
+migrate-test: check-postgres-env
+	@COPYFILE_DISABLE=1 tar -cf - backend/migrations deploy/staging/migrate.sh scripts/test-migrations.sh | \
+	  docker compose exec -T postgres sh -ec '\
+	    work=$$(mktemp -d); cd "$$work"; trap "rm -rf $$work" EXIT; \
+	    tar -xf -; PGUSER="$$POSTGRES_USER" sh scripts/test-migrations.sh'
 
 backend-run:
 	$(MAKE) -C backend run
