@@ -243,6 +243,8 @@ sends cookies, refreshes the session on 401, and throws `ApiError`.
 
 ## Local checks with PostgreSQL
 
+See [load, SMTP and recovery checks](D09.md) for the disposable Docker workflow and local measurements.
+
 Use the default Compose user and ports and a dedicated test database.
 Create it once after starting the stack with the default settings:
 
