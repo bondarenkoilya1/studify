@@ -184,7 +184,7 @@ jobs:
         working-directory: backend
         env:
           STUDIFY_TEST_DATABASE_URL: postgres://studify:fixture-only@127.0.0.1:5432/studify?sslmode=disable
-        run: go test ./cmd/api ./internal/auth ./internal/user ./internal/mail ./internal/sharedproject -count=1
+        run: go test ./cmd/api ./internal/auth ./internal/user ./internal/mail ./internal/subject ./internal/sharedproject -count=1
       - name: Test and apply PostgreSQL migrations with the release runner
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}

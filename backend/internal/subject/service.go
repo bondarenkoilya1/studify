@@ -275,9 +275,9 @@ func (s *Service) attachFile(ctx context.Context, subjectID, userID int64, path,
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	// Serialize quota checks for uploads to any subject in the account.
+	// Serialize quota checks across subjects while allowing SMTP’s FOR KEY SHARE.
 	var present int
-	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&present); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT 1 FROM users WHERE id = $1 FOR NO KEY UPDATE`, userID).Scan(&present); err != nil {
 		return err
 	}
 	if err := tx.QueryRowContext(ctx, `
