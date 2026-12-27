@@ -21,11 +21,11 @@ context=$(mktemp -d)
 trap 'rm -rf "$context"' EXIT
 trap 'exit 1' HUP INT TERM
 
-git -C "$repo_dir" archive --output="$context/release.tar" "$revision" backend frontend
+git -C "$repo_dir" archive --output="$context/release.tar" "$revision" backend frontend deploy/staging/migrate.sh
 tar -xf "$context/release.tar" -C "$context"
 mkdir "$context/migrate"
 cp -R "$context/backend/migrations" "$context/migrate/migrations"
-cp "$deploy_dir/migrate.sh" "$context/migrate/migrate.sh"
+cp "$context/deploy/staging/migrate.sh" "$context/migrate/migrate.sh"
 
 docker build --label "org.opencontainers.image.revision=$revision" \
 	-t "studify/staging-api:$revision" "$context/backend"

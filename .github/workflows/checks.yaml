@@ -171,13 +171,18 @@ jobs:
         env:
           STUDIFY_TEST_DATABASE_URL: postgres://studify:fixture-only@127.0.0.1:5432/studify?sslmode=disable
         run: go test ./cmd/api ./internal/auth ./internal/user ./internal/mail -count=1
-      - name: Apply PostgreSQL migrations
+      - name: Test and apply PostgreSQL migrations with the release runner
         env:
           POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          for migration in backend/migrations/*.up.sql; do
-            docker exec -i "$POSTGRES_CONTAINER" psql -U studify -d studify -v ON_ERROR_STOP=1 < "$migration"
-          done
+          tar -cf - backend/migrations deploy/staging/migrate.sh scripts/test-migrations.sh |
+            docker exec -i "$POSTGRES_CONTAINER" sh -ec 'mkdir /tmp/studify && tar -xf - -C /tmp/studify'
+          docker exec -w /tmp/studify -e PGUSER=studify -e PGDATABASE=studify \
+            -e MIGRATIONS_DIR=backend/migrations "$POSTGRES_CONTAINER" sh -ec '
+              sh scripts/test-migrations.sh
+              sh deploy/staging/migrate.sh up
+              sh deploy/staging/migrate.sh status
+            '
       - name: Start the production backend image
         run: |
           docker build -f backend/Dockerfile -t studify-api:e2e backend
