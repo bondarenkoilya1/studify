@@ -186,3 +186,41 @@ Before inviting pilot users, record the following against the staging Git SHA.
   Chrome, including the redirect back to the task after sign-in.
 - A successful restore with identical attachment contents and a successful
   image rollback rehearsal.
+
+### Readiness and privacy
+
+Run `deploy/staging/check.sh .env.staging studify-staging` after each rollout.
+It verifies the HTTPS frontend and session endpoint, checks that Caddy returns
+404 for internal endpoints, then checks the probes and queue metrics from the
+API container. For localhost it reads Caddy's public CA without changing the
+system trust store.
+
+| Request inside the API container | Healthy | Dependency failure |
+| --- | --- | --- |
+| GET 127.0.0.1:8080/livez | 200 | 200 while the server responds |
+| GET 127.0.0.1:8080/readyz | 200 | 503 on failed database ping or one-second timeout |
+| GET 127.0.0.1:9091/metrics | queue scrape success 1 | queue scrape success 0 |
+
+Compose waits for readiness before starting Caddy. A later unhealthy state
+does not automatically stop traffic. On a disposable stack only, stop
+PostgreSQL, check both probes from the API container, restart PostgreSQL
+and repeat the smoke check. For a rollback across the introduction of
+/readyz, use the previous release's Compose healthcheck as well as its
+image tags. The older API only supports /api/auth/session.
+
+### Rehearse the closed pilot
+
+Use a fresh stack with the mail-test profile. From frontend, run the
+following once per engine. The test creates a synthetic account, verifies
+email, creates a subject and timed task, checks the calendar through the API,
+schedules a reminder, waits for Mailpit to receive it, checks the exact URL,
+opens the task and exports and deletes the account.
+
+```sh
+E2E_EXISTING_SERVER=1 E2E_ALLOW_LOCAL_CA=1 E2E_PILOT=1 E2E_MOBILE=1 E2E_BROWSER=webkit \
+  E2E_WEB_URL=https://localhost:14443 E2E_API_URL=https://localhost:14443 \
+  E2E_MAILPIT_URL=http://localhost:18025 bun run test:e2e --grep 'pilot follows'
+```
+
+Repeat with E2E_BROWSER=chromium. The mobile profiles emulate iPhone 13 and Pixel 5 respectively. Keep the synthetic tests off real inboxes.
+Use [the pilot record](PILOT.md) for physical-device and hosted checks.
