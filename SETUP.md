@@ -257,7 +257,7 @@ root. The subshell keeps the database URL local to this run. Without
 ```bash
 (
   set -e
-  export GOTOOLCHAIN=go1.26.11
+  export GOTOOLCHAIN=go1.26.12
   password=$(sed -n 's/^POSTGRES_PASSWORD=//p' .env)
   export STUDIFY_TEST_DATABASE_URL="postgres://studify:${password}@127.0.0.1:4444/studify_test?sslmode=disable"
   make backend-test
