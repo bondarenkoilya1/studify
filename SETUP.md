@@ -129,8 +129,18 @@ cp backend/.env.example backend/.env
 `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `TOTP_ENCRYPTION_KEY`, `ISSUER`,
 `APP_NAME`, `APP_URL`, and `DATABASE_URL` are required. `SERVER_ADDR` defaults
 to `:8080`, `ENV` defaults to `dev`, `SMTP_HOST` / `SMTP_PORT` default to
-`localhost` / `1025`, and `CORS_ALLOWED_ORIGINS` defaults to
-`http://localhost:5173,http://localhost:3000`.
+`localhost` / `1025`. Without `CORS_ALLOWED_ORIGINS`, the server uses
+`APP_URL` (an origin with an optional trailing slash). Explicit entries must
+be comma-separated exact origins with scheme, host and optional port. Paths,
+wildcards, user information and production HTTP are rejected. Development
+Compose allows only the configured localhost frontend and Swagger ports.
+
+Before a pilot, verify the deployed HTTPS origin through the actual proxy.
+Preserve Origin, Referer and Sec-Fetch-Site headers. With a disposable account,
+check sign-in, session renewal, avatar upload and logout from the trusted UI.
+From an unlisted test origin, verify HTTP 403, no Set-Cookie and an unchanged
+session. Check the browser network panel for the actual response. A client-side
+CORS error alone does not establish that the API rejected the request.
 
 The mail transport uses SMTP and supports Mailpit. Set `MAIL_FROM` to choose
 the sender. Standalone development defaults to `noreply@studify.com` and Docker

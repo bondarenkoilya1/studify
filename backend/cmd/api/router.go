@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"studify/internal/auth"
 	"studify/internal/auth/emailconfirm"
@@ -43,7 +44,9 @@ func newRouter(h *Handler, corsOrigins []string, reg *prometheus.Registry, m *Me
 	})
 
 	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins:   corsOrigins,
+		AllowOriginFunc: func(r *http.Request, origin string) bool {
+			return len(r.Header.Values("Origin")) == 1 && slices.Contains(corsOrigins, origin)
+		},
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Content-Type"},
 		ExposedHeaders:   []string{"Retry-After", "X-Correlation-ID"},
@@ -68,6 +71,7 @@ func newRouter(h *Handler, corsOrigins []string, reg *prometheus.Registry, m *Me
 	validateAuth := middlewares.ValidateAuth(h.TokenManager, h.Session.Service)
 
 	r.Route("/api", func(r chi.Router) {
+		r.Use(middlewares.BrowserOrigin(corsOrigins))
 		r.Route("/auth", func(r chi.Router) {
 			// Public
 			registerAuthRoutes(r, h.Auth, limits)

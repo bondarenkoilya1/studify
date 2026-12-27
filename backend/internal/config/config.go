@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/mail"
 	"net/netip"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -121,9 +122,11 @@ func Load() (*Config, error) {
 	}
 
 	if len(cfg.CORSOrigins) == 0 {
-		cfg.CORSOrigins = []string{
-			"http://localhost:5173",
-			"http://localhost:3000",
+		cfg.CORSOrigins = []string{strings.TrimSuffix(cfg.AppURL, "/")}
+	}
+	for _, origin := range cfg.CORSOrigins {
+		if !validBrowserOrigin(origin, cfg.IsProduction()) {
+			return nil, errors.New("CORS_ALLOWED_ORIGINS requires exact HTTP(S) origins without paths or wildcards, HTTPS in production")
 		}
 	}
 
@@ -171,4 +174,17 @@ func readDBPoolSize(name string, fallback, minimum int) (int, error) {
 		return 0, fmt.Errorf("%s must be an integer greater than or equal to %d", name, minimum)
 	}
 	return value, nil
+}
+
+func validBrowserOrigin(raw string, production bool) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" || u.User != nil || strings.Contains(raw, "*") || raw != u.Scheme+"://"+u.Host {
+		return false
+	}
+	if port := u.Port(); port != "" {
+		if _, err := strconv.ParseUint(port, 10, 16); err != nil {
+			return false
+		}
+	}
+	return u.Scheme == "https" || (!production && u.Scheme == "http")
 }
