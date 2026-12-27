@@ -145,6 +145,8 @@ jobs:
           path: ${{ runner.temp }}/studify-image-reports
           if-no-files-found: ignore
           retention-days: 14
+      - name: Restore PostgreSQL and media into an empty project
+        run: scripts/test-restore.sh "$(git rev-parse HEAD)"
 
   browser:
     runs-on: ubuntu-latest
