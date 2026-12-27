@@ -47,7 +47,11 @@ This starts:
 - Grafana on `GRAFANA_HOST_PORT` (`3000` by default), login `admin` / `admin`.
   Dashboard JSON files go in `grafana/provisioning/dashboards/json/`.
 
-Apply the database migrations after PostgreSQL is healthy:
+The development stack publishes ports on 127.0.0.1 only. Use localhost
+on the same machine to access these services.
+
+Apply the migrations once, after PostgreSQL is healthy and the database
+is empty. For existing databases, see [Migrations](#migrations) first.
 
 ```bash
 make migrate-up
@@ -227,6 +231,42 @@ Commit the generated files together with the spec change. Do not edit them by
 hand: every request goes through `frontend/src/shared/api/fetcher.ts`, which
 sends cookies, refreshes the session on 401, and throws `ApiError`.
 
+## Local checks with PostgreSQL
+
+Use the default Compose user and ports and a dedicated test database.
+Create it once after starting the stack with the default settings:
+
+```bash
+docker compose exec -T postgres createdb -U studify studify_test
+```
+
+With a hex password generated as above, run these checks from the repository
+root. The subshell keeps the database URL local to this run. Without
+`STUDIFY_TEST_DATABASE_URL`, Go skips the database integration tests.
+
+```bash
+(
+  set -e
+  export GOTOOLCHAIN=go1.26.11
+  password=$(sed -n 's/^POSTGRES_PASSWORD=//p' .env)
+  export STUDIFY_TEST_DATABASE_URL="postgres://studify:${password}@127.0.0.1:4444/studify_test?sslmode=disable"
+  make backend-test
+  make -C backend fmt-check vet lint
+)
+```
+
+Use golangci-lint v2.12.2 on PATH. For frontend checks use a standalone
+Node.js 24 installation and Bun 1.4.0. On macOS an application-bundled
+Node binary can reject native modules such as Oxlint and Rolldown.
+
+```bash
+cd frontend
+bun install --frozen-lockfile
+bun run lint
+bun run test
+VITE_API_URL=http://localhost:8080 bun run build
+```
+
 ## Browser tests
 
 Use a dedicated development database and Mailpit inbox. Start the API and
@@ -239,6 +279,10 @@ bun install --frozen-lockfile
 bunx playwright install chromium
 bun run test:e2e
 ```
+
+If Compose already runs Vite, use `E2E_EXISTING_SERVER=1 bun run test:e2e`.
+Browser tests create accounts and study data in the running API's database.
+The Go test database variable does not redirect browser requests.
 
 The default addresses are `http://localhost:5173`, `http://localhost:8080`
 and `http://localhost:8025` for the frontend, API and Mailpit. Override them
