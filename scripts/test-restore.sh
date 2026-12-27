@@ -14,6 +14,10 @@ target_project=studify-dst-$(openssl rand -hex 8)
 # Avoid inherited Compose settings pointing the drill at another release.
 unset COMPOSE_PROJECT_NAME COMPOSE_FILE
 export STUDIFY_RELEASE="$release"
+# Allow the real staging project to stay online during the rehearsal.
+export STUDIFY_PROXY_SUBNET=${DRILL_SUBNET:-172.29.44.0/29}
+export STUDIFY_PROXY_IP_RANGE=${DRILL_IP_RANGE:-172.29.44.4/30}
+export STUDIFY_PROXY_IP=${DRILL_PROXY_IP:-172.29.44.2}
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 JWT_ACCESS_SECRET=$(openssl rand -hex 32)
 JWT_REFRESH_SECRET=$(openssl rand -hex 32)
