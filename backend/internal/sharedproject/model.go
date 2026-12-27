@@ -18,9 +18,14 @@ type SharedProject struct {
 	IsPublic        bool   `json:"is_public"`
 }
 
+type CatalogItem struct {
+	SharedProject
+	PublisherCount int64 `json:"publisher_count"`
+}
+
 type CatalogPage struct {
-	Items      []SharedProject `json:"items"`
-	NextBefore *int64          `json:"next_before"`
+	Items      []CatalogItem `json:"items"`
+	NextBefore *int64        `json:"next_before"`
 }
 
 type createSharedProjectInput struct {

@@ -163,7 +163,7 @@ func handleServiceError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrSharedProjectNotFound):
 		httpx.WriteError(w, "shared project not found", http.StatusNotFound)
 	case errors.Is(err, ErrSharedProjectAlreadyExists):
-		httpx.WriteError(w, "shared project already exists", http.StatusConflict)
+		httpx.WriteCodedError(w, http.StatusConflict, "shared_project_url_exists", "you already saved this URL")
 	default:
 		slog.ErrorContext(r.Context(), "shared project handler failed",
 			util.AttrMethod(r.Method),

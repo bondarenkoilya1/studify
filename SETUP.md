@@ -345,6 +345,12 @@ copy, repeat with the intended database name. Restart the API after up.
 
 ### Rollback
 
+Migration 000022 requires every shared project to have an owner. If legacy
+rows have a null user_id, verify ownership before assigning them. Once two
+accounts have saved the same URL, the previous global constraint cannot be
+restored without resolving those records. The reverse SQL fails atomically
+in this case. Never delete or merge users’ bookmarks automatically.
+
 A failed batch rolls back automatically. Correct a pending file or the
 environment and rerun up. After a successful commit, prefer a forward fix
 or a compatible previous API image. For incompatible changes, restore the

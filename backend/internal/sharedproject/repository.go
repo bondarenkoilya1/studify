@@ -60,17 +60,36 @@ func GetSharedProjectsByUserID(db internal.DBTX, userID int64) ([]SharedProject,
 	return scanSharedProjects(rows)
 }
 
-func GetPublicSharedProjects(ctx context.Context, db internal.DBTX, before int64, limit int) ([]SharedProject, error) {
+func GetPublicSharedProjects(ctx context.Context, db internal.DBTX, before int64, limit int) ([]CatalogItem, error) {
+	// Group before applying the cursor so an older publication of a URL
+	// cannot reappear on a later page. Each owner has at most one row per URL.
 	const query = `
-		SELECT id, user_id, name, url, author, author_avatar_url, is_public
-		FROM shared_projects
-		WHERE is_public AND ($1 = 0 OR id < $1)
-		ORDER BY id DESC LIMIT $2;`
+        WITH grouped AS (
+            SELECT max(id) AS id, count(*) AS publisher_count
+            FROM shared_projects
+            WHERE is_public
+            GROUP BY url
+            HAVING $1::bigint = 0 OR max(id) < $1
+            ORDER BY max(id) DESC LIMIT $2
+        )
+        SELECT p.id, p.user_id, p.name, p.url, p.author, p.author_avatar_url,
+               p.is_public, g.publisher_count
+        FROM grouped g JOIN shared_projects p ON p.id = g.id
+        ORDER BY p.id DESC`
 	rows, err := db.QueryContext(ctx, query, before, limit)
 	if err != nil {
 		return nil, fmt.Errorf("get project catalog: %w", err)
 	}
-	return scanSharedProjects(rows)
+	defer rows.Close()
+	items := make([]CatalogItem, 0, limit)
+	for rows.Next() {
+		var item CatalogItem
+		if err := rows.Scan(&item.ID, &item.UserID, &item.Name, &item.URL, &item.Author, &item.AuthorAvatarURL, &item.IsPublic, &item.PublisherCount); err != nil {
+			return nil, fmt.Errorf("scan catalog item: %w", err)
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
 }
 
 func scanSharedProjects(rows *sql.Rows) ([]SharedProject, error) {
@@ -127,7 +146,7 @@ func normalizeUniqueSharedProjectError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" && pgErr.ConstraintName == "shared_projects_user_url_key" {
 		return ErrSharedProjectAlreadyExists
 	}
 	return err
