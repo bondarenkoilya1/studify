@@ -13,8 +13,8 @@ func WriteJSON(w http.ResponseWriter, r *http.Request, status int, v any) {
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		slog.ErrorContext(r.Context(), "failed to encode response",
 			AttrMethod(r.Method),
-			AttrPath(r.URL.Path),
-			AttrAnyError(err),
+			AttrRoute(r),
+			AttrError(err),
 		)
 	}
 }

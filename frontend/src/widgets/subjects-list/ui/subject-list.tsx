@@ -24,12 +24,34 @@ export function SubjectList({ subjects, filtered }: SubjectListProps) {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2">
-      {subjects.map((subject) => (
-        <SubjectCard key={subject.id} subject={subject}>
-          <DeleteSubjectButton id={subject.id} subjectName={subject.name} />
-        </SubjectCard>
-      ))}
+    <div className="space-y-6">
+      {[
+        { type: "university", label: "Университетские предметы" },
+        { type: "personal", label: "Личные предметы" },
+      ].map(({ type, label }) => {
+        const group = subjects.filter((subject) => subject.type === type);
+        if (!group.length) return null;
+        return (
+          <section aria-label={label} key={type} className="space-y-3">
+            <h2 className="flex items-center gap-2 text-[20px] font-semibold tracking-[-0.035em] text-foreground">
+              {label}{" "}
+              <span className="text-sm font-medium tabular-nums text-muted-foreground">
+                {group.length}
+              </span>
+            </h2>
+            <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-2 xl:grid-cols-3">
+              {group.map((subject) => (
+                <SubjectCard key={subject.id} subject={subject}>
+                  <DeleteSubjectButton
+                    id={subject.id}
+                    subjectName={subject.name}
+                  />
+                </SubjectCard>
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </div>
   );
 }

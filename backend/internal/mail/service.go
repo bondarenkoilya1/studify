@@ -12,10 +12,16 @@ import (
 	"studify/internal"
 	"studify/internal/auth/token"
 	"studify/internal/config"
+	"sync/atomic"
 	"time"
 )
 
+// ActiveJob returns the current job of the single background worker, if any.
+// It is used only for matching queue rows, never as a metric label.
+func (s *Service) ActiveJob() *int64 { return s.active.Load() }
+
 type Service struct {
+	active atomic.Pointer[int64]
 	db     *sql.DB
 	mailer *Mailer
 	box    cipher.AEAD

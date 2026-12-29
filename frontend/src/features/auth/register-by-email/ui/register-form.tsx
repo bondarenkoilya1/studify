@@ -1,6 +1,7 @@
 import { Button } from "@/shared/ui/button";
 import { FormError, FormField } from "@/shared/ui/form-field";
 import { Input } from "@/shared/ui/input";
+import { AuthPasswordInput } from "../../ui/auth-password-input";
 import { useRegisterForm } from "../model/use-register-form";
 import { Link } from "@tanstack/react-router";
 
@@ -10,12 +11,12 @@ export function RegisterForm() {
   return (
     <div className="w-full max-w-md text-foreground">
       <div className="mb-7 flex flex-col items-center sm:mb-9">
-        <h1 className="text-center text-3xl font-light tracking-[-0.03em] sm:text-4xl">
+        <h1 className="text-center text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">
           Создать аккаунт
         </h1>
 
         <p className="mt-3 text-center text-base text-muted-foreground sm:text-lg">
-          Присоединяйтесь к Studify и начните учиться.
+          Соберите предметы, задачи и дедлайны в одном месте.
         </p>
       </div>
 
@@ -33,21 +34,30 @@ export function RegisterForm() {
               type="email"
               placeholder="student@example.com"
               autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
               size="lg"
-              aria-describedby={errors.email ? "email-error" : undefined}
+              aria-describedby={
+                errors.email ? "email-help email-error" : "email-help"
+              }
               aria-invalid={Boolean(errors.email)}
               {...registerField("email")}
             />
 
+            <p
+              id="email-help"
+              className="mt-1.5 text-xs leading-relaxed text-muted-foreground"
+            >
+              Нужна для подтверждения аккаунта и восстановления доступа.
+            </p>
             {errors.email?.message && (
               <FormError id="email-error">{errors.email.message}</FormError>
             )}
           </FormField>
 
           <FormField htmlFor="password" label="Пароль">
-            <Input
+            <AuthPasswordInput
               id="password"
-              type="password"
               placeholder="Не менее 8 символов"
               autoComplete="new-password"
               size="lg"
@@ -64,13 +74,18 @@ export function RegisterForm() {
           </FormField>
 
           <Button
-            className="w-full"
+            className="w-full rounded-full"
             size="lg"
             disabled={isSubmitting}
             type="submit"
           >
             {isSubmitting ? "Создаём..." : "Создать аккаунт"}
           </Button>
+
+          <p className="text-center text-xs leading-relaxed text-muted-foreground">
+            Личные предметы и задачи не попадают в общий каталог. Вы сами
+            выбираете, какими ссылками поделиться.
+          </p>
 
           <p className="text-center text-sm text-muted-foreground">
             Уже есть аккаунт?{" "}

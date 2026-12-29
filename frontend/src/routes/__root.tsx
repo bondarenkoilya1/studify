@@ -2,11 +2,13 @@ import {
   createRootRouteWithContext,
   Link,
   Outlet,
+  useRouterState,
 } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
 import { Header } from "@/widgets/header";
 import { ArrowLeft, Home, Search } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { syncLandingMetadata } from "@/shared/lib/site-seo";
 
 const RouterDevtools = import.meta.env.DEV
   ? lazy(() =>
@@ -26,6 +28,10 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 });
 
 function RootComponent() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  useEffect(() => {
+    syncLandingMetadata(document, pathname, window.location.origin);
+  }, [pathname]);
   return (
     <div className="min-h-screen flex flex-col">
       <a

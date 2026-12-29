@@ -1,0 +1,29 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: studify-staging
+    static_configs:
+      - targets: ["127.0.0.1:9091"]
+        labels:
+          environment: staging
+          service: api
+
+  - job_name: studify-postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+        labels:
+          environment: staging
+          service: postgres
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: "pg_(up|exporter_last_scrape_error|database_size_bytes|locks_count|stat_database_(numbackends|deadlocks))"
+        action: keep
+
+  - job_name: studify-node
+    static_configs:
+      - targets: ["node-exporter:9100"]
+        labels:
+          environment: staging
+          service: node

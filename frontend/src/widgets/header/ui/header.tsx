@@ -8,12 +8,13 @@ export function Header() {
   const { data: user } = useCurrentUser();
 
   return (
-    <header className="border-b border-studify-border/70 bg-studify-surface">
-      <div className="mx-auto flex min-h-16 max-w-7xl items-center gap-2 px-3 sm:gap-4 sm:px-6">
+    <header className="relative z-10 border-b border-border bg-card text-card-foreground">
+      <div className="mx-auto flex min-h-16 max-w-7xl items-center gap-2 px-3 sm:gap-5 sm:px-6">
         <HeaderLogo signedIn={Boolean(user)} />
         {user && <HeaderNavigation />}
         <HeaderActions email={user?.email} avatarUrl={user?.avatar_url} />
       </div>
+      {user && <HeaderNavigation mobile />}
 
       {import.meta.env.DEV && (
         <div className="hidden border-t border-studify-border/40 sm:block">

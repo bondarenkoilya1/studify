@@ -722,6 +722,13 @@ paths:
       tags: [Reminders]
       operationId: getReminder
       summary: Read reminder settings for a task or subject
+      parameters:
+        - name: time_zone
+          in: query
+          description: IANA time zone for previewing a reminder that is not yet configured; an existing reminder keeps its saved time zone. Defaults to UTC when omitted and no reminder exists.
+          schema:
+            type: string
+            example: Europe/Moscow
       security:
         - accessCookie: []
       responses:

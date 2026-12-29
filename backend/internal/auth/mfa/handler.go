@@ -78,7 +78,7 @@ func (h *Handler) ConfirmTOTPSetup(w http.ResponseWriter, r *http.Request) {
 		}
 		slog.ErrorContext(r.Context(), "failed to confirm totp setup",
 			util.AttrUserID(userID),
-			util.AttrAnyError(err),
+			util.AttrError(err),
 		)
 		httpx.WriteError(w, "internal server error", http.StatusInternalServerError)
 		return

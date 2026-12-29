@@ -20,24 +20,65 @@ https://{$STUDIFY_DOMAIN}:{$STUDIFY_HTTPS_PORT} {
 		X-Frame-Options DENY
 	}
 
+	# Explicit opt-in at the edge AND matching build artifact for this HTTPS origin.
+	# Closed/staging releases have neither; ordinary SPA routes stay noindex.
+	@publicHome {
+		path /
+		expression `"{$STUDIFY_PUBLIC_INDEX:0}" == "1" && "{$STUDIFY_WEB_ORIGIN}" == "https://{$STUDIFY_DOMAIN}"`
+		file /_seo/{$STUDIFY_DOMAIN}/index.html
+	}
+	@publicRobots {
+		path /robots.txt
+		expression `"{$STUDIFY_PUBLIC_INDEX:0}" == "1" && "{$STUDIFY_WEB_ORIGIN}" == "https://{$STUDIFY_DOMAIN}"`
+		file /_seo/{$STUDIFY_DOMAIN}/robots.txt
+	}
+	@publicSitemap {
+		path /sitemap.xml
+		expression `"{$STUDIFY_PUBLIC_INDEX:0}" == "1" && "{$STUDIFY_WEB_ORIGIN}" == "https://{$STUDIFY_DOMAIN}"`
+		file /_seo/{$STUDIFY_DOMAIN}/sitemap.xml
+	}
 	@internal path /metrics /metrics/* /livez /readyz
-	handle @internal {
-		respond 404
-	}
-
+	@artifacts path /_seo /_seo/*
 	@backend path /api /api/* /static /static/*
-	handle @backend {
-		reverse_proxy api:8080
-	}
-
-	handle /assets/* {
-		header Cache-Control "public, max-age=31536000, immutable"
-		file_server
-	}
-
-	handle {
-		header Cache-Control "no-cache"
-		try_files {path} /index.html
-		file_server
+	# route preserves order: the public variants never inherit the noindex header;
+	# every other route does. Never serve the indexable shell by its filename.
+	route {
+		handle @publicHome {
+			header Cache-Control "no-cache"
+			rewrite * /_seo/{$STUDIFY_DOMAIN}/index.html
+			file_server
+		}
+		handle @publicRobots {
+			header Cache-Control "no-cache"
+			rewrite * /_seo/{$STUDIFY_DOMAIN}/robots.txt
+			file_server
+		}
+		handle @publicSitemap {
+			header Cache-Control "no-cache"
+			rewrite * /_seo/{$STUDIFY_DOMAIN}/sitemap.xml
+			file_server
+		}
+		header X-Robots-Tag "noindex, nofollow"
+		handle @artifacts {
+			respond 404
+		}
+		handle @internal {
+			respond 404
+		}
+		handle /sitemap.xml {
+			respond 404
+		}
+		handle @backend {
+			reverse_proxy api:8080
+		}
+		handle /assets/* {
+			header Cache-Control "public, max-age=31536000, immutable"
+			file_server
+		}
+		handle {
+			header Cache-Control "no-cache"
+			try_files {path} /index.html
+			file_server
+		}
 	}
 }

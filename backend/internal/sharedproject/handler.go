@@ -156,8 +156,8 @@ func handleServiceError(w http.ResponseWriter, r *http.Request, err error) {
 	default:
 		slog.ErrorContext(r.Context(), "shared project handler failed",
 			util.AttrMethod(r.Method),
-			util.AttrPath(r.URL.Path),
-			util.AttrAnyError(err),
+			util.AttrRoute(r),
+			util.AttrError(err),
 		)
 		httpx.WriteError(w, "internal server error", http.StatusInternalServerError)
 	}

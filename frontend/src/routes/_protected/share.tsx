@@ -121,7 +121,15 @@ function ProjectCards({
               </span>
             )}
             {onEdit && (
-              <span>{project.is_public ? "В каталоге" : "Только вам"}</span>
+              <span
+                className={
+                  project.is_public
+                    ? "font-semibold text-studify-active dark:text-blue-300"
+                    : "font-semibold text-muted-foreground"
+                }
+              >
+                {project.is_public ? "В каталоге" : "Только вам"}
+              </span>
             )}
           </div>
         </Card>
@@ -153,16 +161,24 @@ function SharePage() {
 
   return (
     <section className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-4xl font-bold tracking-tight">Общие предметы</h1>
+      <header className="flex flex-wrap items-center justify-between gap-4 py-1 sm:py-2">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-semibold tracking-tight">
+            Ссылки и материалы
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Сохраняйте учебные ссылки для себя или делитесь ими в каталоге
+            Studify.
+          </p>
+        </div>
         <Button onClick={() => setEditor("new")}>
-          <Plus /> Создать общий предмет
+          <Plus /> Добавить ссылку
         </Button>
       </header>
 
       <div
         role="group"
-        aria-label="Список общих предметов"
+        aria-label="Список ссылок"
         className="flex flex-wrap gap-2"
       >
         <Button
@@ -179,7 +195,7 @@ function SharePage() {
           aria-pressed={ownView}
           onClick={() => setOwnView(true)}
         >
-          Мои предметы
+          Мои ссылки
         </Button>
       </div>
 
@@ -207,8 +223,8 @@ function SharePage() {
       ) : (
         <p className="rounded-2xl border border-dashed border-border p-8 text-center text-muted-foreground">
           {ownView
-            ? "У вас пока нет общих предметов."
-            : "В каталоге пока нет опубликованных предметов."}
+            ? "У вас пока нет сохранённых ссылок."
+            : "В каталоге пока нет опубликованных ссылок."}
         </p>
       )}
 

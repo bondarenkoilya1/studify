@@ -490,9 +490,14 @@ descriptions in the current account. Use `q`, `kind`, `subject_id`, `status`,
 rows. Advance `offset` by 25 while `has_more` is true.
 
 `GET /api/reminders/{target}/{id}` reads settings for a `task` or `subject`.
-Use `PUT` with `lead_minutes` (5–10080) and an IANA `time_zone` to schedule a
-notice to the verified email address. For tasks, reminders use the deadline.
-For subjects, they use the event date. Use `DELETE` to turn the reminder off.
+For a new reminder, pass the optional IANA `time_zone` query parameter to preview
+its `event_at` in the same time zone that will be used to save it; without this
+parameter it defaults to UTC. Existing reminders retain their saved time zone.
+The GET request does not activate a reminder. Use `PUT` with `lead_minutes`
+(5–10080) and the returned IANA `time_zone` to schedule a notice to the verified
+email address. For tasks, reminders use the deadline (midnight following an
+all-day deadline in the reminder's time zone). For subjects, they use the
+event date. Use `DELETE` to turn the reminder off.
 
 ## Subjects
 

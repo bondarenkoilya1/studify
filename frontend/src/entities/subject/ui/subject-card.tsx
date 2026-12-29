@@ -1,10 +1,16 @@
 import type React from "react";
-import { CalendarDays, GraduationCap, type LucideIcon } from "lucide-react";
+import {
+  CalendarDays,
+  GraduationCap,
+  BookOpen,
+  ChevronRight,
+  type LucideIcon,
+} from "lucide-react";
+import { differenceInCalendarDays, parseISO } from "date-fns";
 import { Link } from "@tanstack/react-router";
 
 import { Card } from "@/shared/ui/card";
 import { ImageUpload } from "@/shared/ui/image";
-import { cn } from "@/shared/lib/cn";
 import { formatStudyDate } from "@/shared/lib/study-date";
 import { toast } from "@/shared/ui/sonner";
 import { useUploadSubjectThumbnail } from "../model/use-upload-subject-thumbnail";
@@ -15,10 +21,7 @@ import {
 } from "@/entities/subject/model/constants";
 import type { Subject } from "@/shared/api";
 import { getRequestErrorMessage } from "@/shared/api/request-error-message";
-import {
-  SCOPE_DOT_COLORS,
-  getSubjectPresentation,
-} from "@/entities/subject/model/presentation";
+import { EXAM_TYPE_LABELS } from "@/entities/subject/model/presentation";
 import { toAbsoluteUrl } from "@/shared/utils";
 
 const MAX_LECTURER_ROWS = 2;
@@ -34,7 +37,10 @@ function MetaRow({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5" title={title}>
-      <Icon className="size-[15px] shrink-0 text-muted-foreground" />
+      <Icon
+        className="size-[15px] shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
       <p className="truncate text-[13px] text-foreground">{children}</p>
     </div>
   );
@@ -49,13 +55,30 @@ export function SubjectCard({
 }) {
   const uploadThumbnail = useUploadSubjectThumbnail();
 
-  const { gradient } = getSubjectPresentation(subject.scope, subject.id);
   const isUniversity = subject.type === "university";
   const lecturers = subject.lecturers ?? [];
 
   const examDate = subject.exam_date
     ? formatStudyDate(subject.exam_date, "d MMMM yyyy")
     : null;
+
+  const examInDays = subject.exam_date
+    ? differenceInCalendarDays(parseISO(subject.exam_date), new Date())
+    : null;
+  const examBadge =
+    examInDays === null
+      ? null
+      : examInDays === 0
+        ? "Сегодня"
+        : examInDays < 0
+          ? "Дата прошла"
+          : "Запланировано";
+  const examClasses =
+    examInDays === 0
+      ? "text-[#8f5600] dark:text-amber-300"
+      : examInDays !== null && examInDays < 0
+        ? "text-muted-foreground"
+        : "text-[#0068cf] dark:text-blue-300";
 
   const lecturerGroups = isUniversity
     ? LECTURER_POSITIONS.flatMap((pos) => {
@@ -73,7 +96,7 @@ export function SubjectCard({
 
   const visibleLecturers = lecturerGroups.slice(0, MAX_LECTURER_ROWS);
   const hiddenCount = lecturerGroups.length - visibleLecturers.length;
-  const hasMeta = visibleLecturers.length > 0 || Boolean(examDate);
+  const hasMeta = visibleLecturers.length > 0;
 
   const handleThumbnailSelect = async (file: File) => {
     try {
@@ -86,8 +109,8 @@ export function SubjectCard({
   };
 
   return (
-    <Card className="relative h-full">
-      <div className="absolute top-4 left-4 z-10">
+    <Card className="relative h-full overflow-hidden rounded-[18px] border-0 shadow-none hover:shadow-[0_8px_24px_rgba(0,0,0,0.06)] transition-shadow">
+      <div className="absolute top-5 left-4 z-10">
         <ImageUpload
           src={subject.thumbnail_url}
           resolveUrl={toAbsoluteUrl}
@@ -101,23 +124,24 @@ export function SubjectCard({
           disabled={uploadThumbnail.isPending}
           onFileSelect={handleThumbnailSelect}
           onFileReject={toast.error}
-          containerClassName={cn(
-            "size-11 shrink-0 rounded-[13px] shadow-sm text-[14px] font-semibold text-white",
-            `bg-gradient-to-br ${gradient}`,
-          )}
+          containerClassName="size-11 shrink-0 rounded-[13px] bg-[#f5f5f7] text-[14px] font-semibold text-foreground dark:bg-muted"
           className="rounded-[13px]"
         />
       </div>
       <Link
         to="/subjects/$id"
         params={{ id: subject.id }}
-        className="flex h-full flex-col rounded-2xl p-4 transition-colors hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="relative flex h-full flex-col rounded-2xl px-4 pb-4 pt-5 transition-colors hover:bg-muted/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
         {/* Header */}
-        <div className="flex min-h-11 items-center pr-10 pl-14">
+        <div className="flex min-h-11 flex-col justify-center pr-10 pl-14">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <BookOpen aria-hidden="true" className="size-3.5 shrink-0" />{" "}
+            {isUniversity ? "Университетский" : "Личный"}
+          </div>
           <h3
             title={subject.name}
-            className="min-w-0 flex-1 line-clamp-2 text-[16px] font-semibold leading-tight tracking-[-0.01em] wrap-anywhere text-foreground"
+            className="min-w-0 line-clamp-2 text-[19px] font-semibold leading-tight tracking-[-0.025em] wrap-anywhere text-foreground"
           >
             {subject.name}
           </h3>
@@ -153,31 +177,37 @@ export function SubjectCard({
                 +{hiddenCount} ещё
               </p>
             )}
-
-            {examDate && (
-              <MetaRow icon={CalendarDays} title={examDate}>
-                <span className="font-medium text-foreground">{examDate}</span>
-              </MetaRow>
-            )}
           </div>
         )}
 
+        {examDate && (
+          <div className="mt-4 border-t pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarDays className="size-3.5" aria-hidden="true" />
+                {EXAM_TYPE_LABELS[subject.exam_type]}
+              </span>
+              <span className={examClasses}>{examBadge}</span>
+            </div>
+            <p className="mt-1 text-sm font-semibold text-foreground">
+              {examDate}
+            </p>
+          </div>
+        )}
         <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-3 text-xs text-muted-foreground">
-          <span>{isUniversity ? "Университетский" : "Личный"}</span>
           {isUniversity && subject.course && <span>{subject.course} курс</span>}
           {isUniversity && subject.term && <span>{subject.term} семестр</span>}
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className={`size-1.5 shrink-0 rounded-full ${SCOPE_DOT_COLORS[subject.scope]}`}
-            />
+          <span className="flex min-w-0 items-center gap-1.5 font-medium">
             {SCOPE_LABELS[subject.scope]}
           </span>
+        </div>
+        <div className="mt-3 flex items-center justify-between border-t pt-2.5 text-sm font-medium text-primary">
+          Открыть задачи <ChevronRight className="size-4" aria-hidden="true" />
         </div>
       </Link>
 
       {children && (
-        <div className="absolute right-3 top-4 z-10">{children}</div>
+        <div className="absolute right-2 top-5 z-10">{children}</div>
       )}
     </Card>
   );

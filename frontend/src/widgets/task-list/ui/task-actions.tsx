@@ -49,7 +49,7 @@ export function TaskActions({ task }: { task: Task }) {
   });
 
   return (
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-1">
       <select
         aria-label={`Статус задачи «${task.name}»`}
         value={
@@ -64,7 +64,7 @@ export function TaskActions({ task }: { task: Task }) {
             data: { status: event.target.value as TaskStatus },
           })
         }
-        className="form-control w-auto"
+        className="form-control h-11 min-h-11 w-auto max-w-full rounded-xl border-transparent bg-[#f5f5f7] dark:bg-muted"
       >
         {Object.entries(STATUS_CONFIG).map(([value, { label }]) => (
           <option key={value} value={value}>
@@ -76,7 +76,7 @@ export function TaskActions({ task }: { task: Task }) {
         <StudyReminderButton target="task" id={task.id} name={task.name} />
         <Button
           type="button"
-          variant="outline"
+          variant="ghost"
           size="icon"
           className="size-11"
           aria-label={`Редактировать задачу «${task.name}»`}
@@ -92,7 +92,7 @@ export function TaskActions({ task }: { task: Task }) {
           aria-label={`Удалить задачу «${task.name}»`}
           onClick={() => setDeleting(true)}
         >
-          <Trash2 className="text-destructive" />
+          <Trash2 className="text-muted-foreground" />
         </Button>
       </div>
       {editing && (

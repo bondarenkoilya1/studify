@@ -94,7 +94,9 @@ async function register(page: Page, { fromHome = false } = {}) {
   const email = `studify-${randomUUID()}@example.com`;
   if (fromHome) {
     await page.goto("/");
-    await page.getByRole("link", { name: "Начать", exact: true }).click();
+    await page
+      .getByRole("link", { name: "Составить свой план", exact: true })
+      .click();
   } else {
     await page.goto("/register");
   }
@@ -403,8 +405,8 @@ test("shows work and deadline days in the current month and opens the task", asy
     await taskForm.getByLabel("Название", { exact: true }).click();
     await expect(calendarPopup).toHaveCount(0);
   }
-  await setDate("Запланировано на", plannedDate);
-  await setDate("Дедлайн", deadlineDate);
+  await setDate("Когда поработаешь?", plannedDate);
+  await setDate("Сдать до", deadlineDate);
   await taskForm.getByRole("button", { name: "Создать задачу" }).click();
   const card = page.getByRole("article", { name: taskName });
   await expect(card.getByText(/План: 5/)).toBeVisible();
@@ -496,7 +498,14 @@ test("shows work and deadline days in the current month and opens the task", asy
     overdue.getByRole("link", { name: /Архивное задание 10/ }),
   ).toBeVisible();
   await expect(overdue.getByRole("link")).toHaveCount(1);
-  await expect(deadlineLink).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("region", { name: "Выполнено", exact: true })
+      .getByRole("link", { name: /Подготовить отчёт/ }),
+  ).toBeVisible();
+  await expect(
+    overdue.getByRole("link", { name: /Подготовить отчёт/ }),
+  ).toHaveCount(0);
 });
 
 test("refreshes Today and Overdue at local midnight without navigating", async ({
@@ -622,7 +631,7 @@ test("shows a long backlog in batches and keeps the disclosure focused", async (
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/dashboard");
-  const later = page.getByRole("region", { name: "Позже и без даты" });
+  const later = page.getByRole("region", { name: "Без даты" });
   const tasks = later.getByRole("link");
   const more = later.getByRole("button", { name: "Показать ещё" });
   await expect(tasks).toHaveCount(20);
@@ -754,7 +763,9 @@ test("opens the right home page and recovers the session across two tabs", async
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Спланируйте учёбу на неделю" }),
+    page.getByRole("heading", {
+      name: "Что сдавать и когда готовиться — в одном учебном плане",
+    }),
   ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Пример учебной недели" }),
@@ -771,7 +782,9 @@ test("opens the right home page and recovers the session across two tabs", async
   await skip.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
 
-  await page.getByRole("link", { name: "Начать", exact: true }).click();
+  await page
+    .getByRole("link", { name: "Составить свой план", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Создать аккаунт" }),
   ).toBeVisible();
@@ -926,37 +939,34 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
 
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto("/subjects");
-  const trigger = page.getByRole("button", { name: "Открыть навигацию" });
-  await trigger.focus();
-  await trigger.press("Enter");
   const navigation = page.getByRole("navigation", { name: "Разделы Studify" });
   const subjectsLink = navigation.getByRole("link", { name: "Предметы" });
-  await expect(subjectsLink).toBeFocused();
+  const dashboardLink = navigation.getByRole("link", { name: "План" });
   await expect(subjectsLink).toHaveAttribute("aria-current", "page");
+  await expect(
+    navigation.getByRole("link", { name: "Календарь" }),
+  ).toBeVisible();
   await expect(
     navigation.getByRole("link", { name: "Поиск", exact: true }),
   ).toBeVisible();
   await expect(
-    navigation.getByRole("link", { name: "Общие предметы" }),
+    navigation.getByRole("link", { name: "Ссылки и материалы" }),
   ).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 
-  await page.keyboard.press("Escape");
-  await expect(trigger).toBeFocused();
-  await expect(navigation).toBeHidden();
-
-  await trigger.press("Enter");
-  await expect(subjectsLink).toBeFocused();
+  await dashboardLink.focus();
+  await expect(dashboardLink).toBeFocused();
   const linkTab =
     browserName === "webkit" && process.platform === "darwin"
       ? "Alt+Tab"
       : "Tab";
   await page.keyboard.press(linkTab);
-  const dashboardLink = navigation.getByRole("link", { name: "План" });
-  await expect(dashboardLink).toBeFocused();
+  await expect(subjectsLink).toBeFocused();
+  await dashboardLink.focus();
   await dashboardLink.press("Enter");
   await expect(page).toHaveURL(/\/dashboard\/?$/);
-  await expect(navigation).toBeHidden();
+  await expect(navigation).toBeVisible();
+  await expect(dashboardLink).toHaveAttribute("aria-current", "page");
 
   const profile = page.getByRole("button", { name: `Меню аккаунта ${email}` });
   await expect(profile).toBeVisible();
@@ -967,7 +977,7 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
   await expect(account.getByText(email, { exact: true })).toBeVisible();
   await expect(account.getByRole("link", { name: "Профиль" })).toBeFocused();
   await expect(
-    account.getByRole("link", { name: "Общие предметы" }),
+    account.getByRole("link", { name: "Ссылки и материалы" }),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page);
   await page.keyboard.press("Escape");
@@ -1030,7 +1040,7 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
     ["/dashboard", "План"],
     ["/calendar", "Календарь"],
     ["/search", "Поиск"],
-    ["/share", "Общие предметы"],
+    ["/share", "Ссылки и материалы"],
     ["/settings/profile", "Настройки"],
     ["/settings/security", "Настройки"],
     ["/settings/sessions", "Настройки"],
@@ -1085,7 +1095,7 @@ test("completes the first study session and recovers task drafts on mobile", asy
     const lastDayOfWeek = due.getUTCDay() === 0;
     if (!lastDayOfWeek) due.setUTCDate(due.getUTCDate() + 1);
     const dueDate = due.toISOString().slice(0, 10);
-    const deadline = form.getByLabel("Дедлайн", { exact: true });
+    const deadline = form.getByLabel("Сдать до", { exact: true });
     const saveTask = form.getByRole("button", {
       name: "Создать задачу",
       exact: true,
@@ -1258,9 +1268,10 @@ test("completes the first study session and recovers task drafts on mobile", asy
   await saveTask.click();
   await expect(form).toBeHidden();
 
-  const later = page.getByRole("region", { name: "Позже и без даты" });
+  const later = page.getByRole("region", { name: "Без даты" });
   const savedTask = later.getByRole("link", { name: /Разобрать материалы/ });
   await expect(savedTask).toHaveCount(1);
+  await savedTask.scrollIntoViewIfNeeded();
   await expect(savedTask).toBeInViewport();
   await expect(savedTask).toContainText("Физика");
   await expect(savedTask).toContainText("Без даты");
@@ -1379,6 +1390,7 @@ test("completes the first study session and recovers task drafts on mobile", asy
   });
 
   await test.step("delete only the confirmed attachment and refresh the quota", async () => {
+    await page.getByRole("tab", { name: /^Материалы/ }).click();
     const materials = page.getByRole("complementary", {
       name: "Материалы курса",
     });
@@ -1460,7 +1472,7 @@ test("completes the first study session and recovers task drafts on mobile", asy
     await page.keyboard.insertText(todayName);
     await tabTo(page, subject);
     await subject.selectOption(subjectId);
-    const deadline = form.getByLabel("Дедлайн", { exact: true });
+    const deadline = form.getByLabel("Сдать до", { exact: true });
     await tabTo(page, deadline);
     await page.keyboard.press("Enter");
     const datePicker = page.locator('[data-slot="popover-content"]');
@@ -1537,6 +1549,7 @@ test("completes the first study session and recovers task drafts on mobile", asy
     const headings = page
       .getByRole("region", { name: "Задачи предмета" })
       .getByRole("heading", { level: 3 });
+    await page.getByLabel("Сортировка", { exact: true }).selectOption("recent");
     await expect(headings).toHaveText([farther, nearer, draftName]);
     await page
       .getByLabel("Сортировка", { exact: true })
@@ -1650,6 +1663,7 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
     page.getByText("Ничего не найдено.", { exact: false }),
   ).toBeVisible();
   await page.goto(`/search?subject=${subject}`);
+  await page.getByRole("button", { name: /^Фильтры/ }).click();
   await page.getByLabel("Название или описание").fill("РАСЧЁТ");
   await page.getByLabel("Статус задачи").selectOption("ongoing");
   await page.getByLabel("Срок сдачи").selectOption("week");
@@ -1677,6 +1691,7 @@ test("searches and sorts owned study work, then edits its reminder and reopens t
     .first()
     .getAttribute("href");
   await page.reload();
+  await page.getByRole("button", { name: /^Фильтры/ }).click();
   await expect(page.getByLabel("Название или описание")).toHaveValue("РАСЧЁТ");
   await expect(page.getByLabel("Предмет", { exact: true })).toHaveValue(
     String(subject),
@@ -1915,11 +1930,11 @@ test("offers the owner's saved project after a URL conflict", async ({
   });
   await page.goto("/share");
   await expect(page.getByText("Поделились: 2")).toBeVisible();
-  await page.getByRole("button", { name: "Создать общий предмет" }).click();
+  await page.getByRole("button", { name: "Добавить ссылку" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Название", { exact: true }).fill("Повтор");
   await dialog.getByLabel("Ссылка на проект / материалы").fill(saved.url);
-  await dialog.getByRole("button", { name: "Создать общий предмет" }).click();
+  await dialog.getByRole("button", { name: "Сохранить ссылку" }).click();
   await expect(
     dialog.getByText("Эта ссылка уже сохранена у вас."),
   ).toBeVisible();
@@ -1996,7 +2011,7 @@ test("keeps email and avatar private by default and waits for external photo con
   await expect.poll(() => photoHeaders.length).toBe(1);
   expect(photoHeaders[0].referer).toBeUndefined();
   expect(photoHeaders[0].cookie).toBeUndefined();
-  await page.getByRole("button", { name: "Создать общий предмет" }).click();
+  await page.getByRole("button", { name: "Добавить ссылку" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("#use-profile-name")).not.toBeChecked();
   await expect(dialog.locator("#use-profile-avatar")).not.toBeChecked();
@@ -2006,7 +2021,7 @@ test("keeps email and avatar private by default and waits for external photo con
     .getByLabel("Ссылка на проект / материалы")
     .fill("https://example.test/paper");
   await dialog.getByLabel("Опубликовать в каталоге").check();
-  await dialog.getByRole("button", { name: "Создать общий предмет" }).click();
+  await dialog.getByRole("button", { name: "Сохранить ссылку" }).click();
   await expect
     .poll(() => submitted)
     .toMatchObject({
@@ -2037,6 +2052,166 @@ test("pilot follows a delivered reminder and removes the exported account", asyn
   });
   expect(subjectResponse.ok()).toBe(true);
   const { id: subject } = await subjectResponse.json();
+  await test.step("mobile plan keeps the submission date when work is moved and completed", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // Use a single deterministic future month to exercise both the date
+    // pickers and the seven-day mobile agenda, including at a month boundary.
+    const now = new Date();
+    const first = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 1, 12),
+    );
+    const month = first.toISOString().slice(0, 7);
+    const [work, moved, due] = ["02", "03", "05"].map(
+      (day) => month + "-" + day,
+    );
+    await page.clock.setFixedTime(first);
+    await page.goto("/dashboard");
+    const title = "Конспект по оптике";
+    await page
+      .getByRole("button", { name: "Новая задача", exact: true })
+      .click();
+    const form = page.getByRole("dialog", { name: "Новая задача" });
+    await form.getByLabel("Название", { exact: true }).fill(title);
+    await form
+      .getByLabel("Предмет", { exact: true })
+      .selectOption(String(subject));
+    const chooseDate = async (control: Locator, day: string) => {
+      // The previous popover stays mounted briefly while its exit animation runs.
+      await expect(page.locator('[data-slot="popover-content"]')).toHaveCount(
+        0,
+      );
+      await control.click();
+      await page
+        .locator(`[data-slot="popover-content"] [data-day="${day}"]`)
+        .getByRole("button")
+        .click();
+    };
+    await chooseDate(
+      form.getByLabel("Когда поработаешь?", { exact: true }),
+      work,
+    );
+    await chooseDate(form.getByLabel("Сдать до", { exact: true }), due);
+    const created = page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        /^\/api\/tasks\/?$/.test(new URL(response.url()).pathname),
+    );
+    await form
+      .getByRole("button", { name: "Создать задачу", exact: true })
+      .click();
+    const response = await created;
+    expect(response.status()).toBe(201);
+    const { id } = await response.json();
+    const item = page.getByRole("link", { name: new RegExp(title) });
+    await expect(item.locator("time")).toHaveCount(2);
+    await expect(item.locator(`time[datetime="${work}"]`)).toBeVisible();
+    await expect(item.locator(`time[datetime="${due}"]`)).toBeVisible();
+    await page.goto("/calendar");
+    const event = (day: string) =>
+      page
+        .locator(`section[data-date="${day}"]`)
+        .getByRole("link", { name: new RegExp(title) });
+    await expect(event(work)).toContainText("План:");
+    await expect(event(due)).toContainText("Срок сдачи:");
+
+    await page.goto("/dashboard");
+    const move = async (name: string, day: string, timed = false) => {
+      await page
+        .getByRole("button", {
+          name: `Изменить день работы «${name}»`,
+          exact: true,
+        })
+        .click();
+      const dialog = page.getByRole("dialog", { name: "Изменить день работы" });
+      if (timed)
+        await expect(
+          dialog.getByText(
+            "Новый день работы сохранится без указания времени.",
+          ),
+        ).toBeVisible();
+      await chooseDate(dialog.getByLabel("Новый день работы"), day);
+      await dialog
+        .getByRole("button", { name: "Сохранить день работы" })
+        .click();
+      await expect(dialog).toBeHidden();
+    };
+    await move(title, moved);
+    await page.reload();
+    await expect(item.locator(`time[datetime="${moved}"]`)).toBeVisible();
+    await expect(item.locator(`time[datetime="${due}"]`)).toBeVisible();
+    await page.goto("/calendar");
+    await expect(event(moved)).toContainText("План:");
+    await expect(event(due)).toContainText("Срок сдачи:");
+    await expect(event(work)).toHaveCount(0);
+    await page.goto("/dashboard");
+    const completed = page.waitForResponse(
+      (r) =>
+        r.request().method() === "PATCH" &&
+        new URL(r.url()).pathname === `/api/tasks/${id}`,
+    );
+    await page
+      .getByRole("button", {
+        name: `Отметить выполненной «${title}»`,
+        exact: true,
+      })
+      .click();
+    const saved = await completed;
+    expect(saved.ok()).toBe(true);
+    expect(saved.request().postDataJSON()).toEqual({ status: "completed" });
+    await page.reload();
+    await expect(
+      page
+        .getByRole("region", { name: "Выполнено", exact: true })
+        .getByRole("link", { name: new RegExp(title) }),
+    ).toBeVisible();
+    await expect(
+      page
+        .locator(
+          '[data-task-status="ongoing"],[data-task-status="not_completed"]',
+        )
+        .getByRole("link", { name: new RegExp(title) }),
+    ).toHaveCount(0);
+    const readTask = async (task: number) => {
+      const result = await page.request.get(`${apiUrl}/api/tasks/${task}`);
+      expect(result.ok()).toBe(true);
+      return result.json();
+    };
+    expect(await readTask(id)).toMatchObject({
+      scheduled_date: moved,
+      deadline_date: due,
+      status: "completed",
+    });
+
+    const legacy = "Разобрать задачу к семинару";
+    const timestamp = due + "T18:45:00Z";
+    const timed = await page.request.post(`${apiUrl}/api/tasks/`, {
+      data: {
+        subject_id: subject,
+        name: legacy,
+        type: "other",
+        status: "ongoing",
+        priority: "medium",
+        difficulty: "medium",
+        scheduled_at: work + "T11:30:00Z",
+        deadline: timestamp,
+      },
+    });
+    expect(timed.status()).toBe(201);
+    const legacyId = (await timed.json()).id;
+    await page.reload();
+    await move(legacy, moved, true);
+    const rescheduled = await readTask(legacyId);
+    expect(rescheduled).toMatchObject({
+      scheduled_at: null,
+      scheduled_date: moved,
+      deadline_date: null,
+      status: "ongoing",
+    });
+    expect(Date.parse(rescheduled.deadline)).toBe(Date.parse(timestamp));
+    await page.clock.setFixedTime(new Date());
+    await expectNoHorizontalOverflow(page);
+  });
+
   const name = "Подготовить отчёт";
   const deadline = new Date(Date.now() + 315_000).toISOString();
   const taskResponse = await page.request.post(`${apiUrl}/api/tasks/`, {

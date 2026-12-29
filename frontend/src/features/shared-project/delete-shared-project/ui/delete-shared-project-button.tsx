@@ -36,8 +36,10 @@ export function DeleteSharedProjectButton({
         type="button"
         disabled={isPending}
         onClick={handleOpenConfirm}
-        aria-label="Удалить общий предмет"
-        title="Удалить общий предмет"
+        aria-label={
+          projectName ? `Удалить ссылку «${projectName}»` : "Удалить ссылку"
+        }
+        title="Удалить ссылку"
         className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-destructive/20 bg-destructive/10 text-destructive transition-all hover:bg-destructive/20 hover:border-destructive/40 focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
       >
         {isPending ? (
@@ -50,11 +52,11 @@ export function DeleteSharedProjectButton({
       <ConfirmDeleteDialog
         open={isConfirmOpen}
         onOpenChange={setIsConfirmOpen}
-        title="Удалить общий предмет?"
+        title="Удалить сохранённую ссылку?"
         description={
           projectName
-            ? `Вы собираетесь удалить общий предмет «${projectName}». Ссылка на него станет недоступна. Это действие необратимо.`
-            : "Ссылка на этот общий предмет станет недоступна. Это действие необратимо."
+            ? `Ваша сохранённая запись «${projectName}» будет удалена вместе с вашей публикацией, если она есть. Внешний ресурс и сохранённые записи других пользователей не удаляются.`
+            : "Ваша сохранённая запись будет удалена вместе с вашей публикацией, если она есть. Внешний ресурс и сохранённые записи других пользователей не удаляются."
         }
         onConfirm={handleConfirmDelete}
         isPending={isPending}

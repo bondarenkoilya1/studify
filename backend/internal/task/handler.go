@@ -21,12 +21,11 @@ func respondError(w http.ResponseWriter, r *http.Request, status int, msg string
 
 	args := append([]any{
 		util.AttrMethod(r.Method),
-		util.AttrPath(r.URL.Path),
-		util.AttrAnyError(err),
+		util.AttrRoute(r),
+		util.AttrError(err),
 	}, attrs...)
 
-	//nolint:sloglint // helper function forwards dynamic error message
-	slog.Log(r.Context(), level, msg, args...)
+	slog.Log(r.Context(), level, "task request failed", args...)
 	httpx.WriteError(w, msg, status)
 }
 

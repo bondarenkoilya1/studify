@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "@/shared/ui/button";
 import { FormError, FormField } from "@/shared/ui/form-field";
 import { Input } from "@/shared/ui/input";
+import { AuthPasswordInput } from "../../ui/auth-password-input";
 
 import { LoginFormError } from "./login-form-error";
 import { LoginFormHeader } from "./login-form-header";
@@ -29,7 +30,7 @@ export function LoginCredentialsForm({
     <div className="w-full max-w-md text-foreground">
       <LoginFormHeader
         title="Рады видеть"
-        description="Войдите, чтобы продолжить пользоваться Studify."
+        description="Вернитесь к своим предметам, задачам и дедлайнам."
       />
 
       <form className="form-surface" onSubmit={credentials.onSubmit} noValidate>
@@ -60,10 +61,9 @@ export function LoginCredentialsForm({
           </FormField>
 
           <FormField htmlFor="password" label="Пароль">
-            <Input
+            <AuthPasswordInput
               id="password"
-              type="password"
-              placeholder="Не менее 8 символов"
+              placeholder="Ваш пароль"
               autoComplete="current-password"
               size="lg"
               aria-describedby={
@@ -87,7 +87,7 @@ export function LoginCredentialsForm({
           </FormField>
 
           <Button
-            className="w-full"
+            className="w-full rounded-full"
             size="lg"
             disabled={credentials.isSubmitting}
             type="submit"

@@ -7,8 +7,8 @@ export function RegisterButton() {
     <Link
       to="/register"
       className={cn(
-        buttonVariants({ variant: "secondary", size: "default" }),
-        "min-h-11 px-3 sm:px-4",
+        buttonVariants({ variant: "primary", size: "default" }),
+        "min-h-11 rounded-full px-3 sm:px-4",
       )}
     >
       Создать аккаунт

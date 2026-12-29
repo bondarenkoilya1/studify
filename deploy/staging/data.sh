@@ -25,18 +25,27 @@ checksum() {
 
 case "$1" in
 	backup)
+		"$deploy_dir/host-metrics.py" "$project" init
 		umask 077
 		mkdir -m 700 -- "$directory"
 		running_api=$(compose ps --status running -q api)
 		if [ -n "$running_api" ]; then
+			# The collector must rejoin the new API network namespace.
+			running_prometheus=$(compose ps --status running -q prometheus)
 			resume_api() {
 				status=$?
 				trap - EXIT
-				compose start api >&2 || status=1
+				docker start "$running_api" >&2 || status=1
+				if [ -n "$running_prometheus" ]; then
+					docker start "$running_prometheus" >&2 || status=1
+				fi
 				exit "$status"
 			}
 			trap resume_api EXIT
 			trap 'exit 1' HUP INT TERM
+			if [ -n "$running_prometheus" ]; then
+				compose stop prometheus
+			fi
 			compose stop api
 		fi
 
@@ -44,6 +53,7 @@ case "$1" in
 		compose run --rm --no-deps -T --user 0 --entrypoint tar api -C /app -czf - data \
 			> "$directory/data.tar.gz"
 		(cd "$directory" && checksum studify.dump data.tar.gz > SHA256SUMS && checksum -c SHA256SUMS)
+		"$deploy_dir/host-metrics.py" "$project" backup
 		;;
 
 	restore)

@@ -56,6 +56,9 @@ func (s *Service) cleanNextFile(ctx context.Context) (string, error) {
 		return "", err
 	}
 
+	s.active.Store(&url)
+	defer s.active.Store(nil)
+
 	dir, filename, valid := media.StoredAsset(url)
 	if valid && dir != media.FilesDir {
 		var inUse bool
@@ -76,7 +79,6 @@ func (s *Service) cleanNextFile(ctx context.Context) (string, error) {
 		path := filepath.Join(dir, filename)
 		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			slog.ErrorContext(ctx, "failed to remove deleted asset",
-				util.AttrPath(path),
 				util.AttrError(err),
 			)
 			query = `UPDATE subject_file_cleanup SET retry_after = now() + interval '1 minute' WHERE path = $1`

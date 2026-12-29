@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { CenteredPage } from "@/shared/ui/centered-page";
+import { AuthFrame } from "@/features/auth/ui/auth-frame";
 import { RegisterForm } from "@/features/auth/register-by-email";
 
 export const Route = createFileRoute("/_guest/register")({
@@ -8,8 +8,8 @@ export const Route = createFileRoute("/_guest/register")({
 
 function RegisterPage() {
   return (
-    <CenteredPage>
+    <AuthFrame>
       <RegisterForm />
-    </CenteredPage>
+    </AuthFrame>
   );
 }

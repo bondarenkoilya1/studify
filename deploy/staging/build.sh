@@ -31,6 +31,8 @@ docker build --label "org.opencontainers.image.revision=$revision" \
 	-t "studify/staging-api:$revision" "$context/backend"
 docker build --label "org.opencontainers.image.revision=$revision" \
 	--label "io.studify.web-origin=$2" --build-arg "STUDIFY_WEB_ORIGIN=$2" \
+	--label "io.studify.public-index=0" --build-arg STUDIFY_PUBLIC_INDEX=0 \
+	--build-arg STUDIFY_PUBLIC_ORIGIN= --build-arg STUDIFY_SUPPORT_EMAIL= \
 	-f "$deploy_dir/Dockerfile.edge" -t "studify/staging-edge:$revision" "$context/frontend"
 docker build --label "org.opencontainers.image.revision=$revision" \
 	-f "$deploy_dir/Dockerfile.migrate" -t "studify/staging-migrate:$revision" "$context/migrate"

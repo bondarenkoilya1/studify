@@ -29,7 +29,10 @@ export function ExamCalendarToolbar({
   return (
     <div className="flex flex-col gap-4 px-3 py-4 sm:px-5 sm:py-5 lg:flex-row lg:items-center lg:justify-between lg:px-7">
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 className="min-w-0 basis-full text-xl font-semibold tracking-[-0.03em] wrap-anywhere text-studify-text sm:basis-auto sm:text-[22px]">
+        <h2
+          aria-live="polite"
+          className="min-w-0 basis-full text-xl font-semibold tracking-[-0.03em] wrap-anywhere text-studify-text sm:basis-auto sm:text-[22px]"
+        >
           {title}
         </h2>
 
@@ -38,7 +41,7 @@ export function ExamCalendarToolbar({
             type="button"
             variant="ghost"
             size="icon"
-            className="size-10"
+            className="size-11"
             aria-label="Предыдущий период"
             onClick={onPrev}
           >
@@ -48,7 +51,7 @@ export function ExamCalendarToolbar({
             type="button"
             variant="ghost"
             size="icon"
-            className="size-10"
+            className="size-11"
             aria-label="Следующий период"
             onClick={onNext}
           >
@@ -59,14 +62,14 @@ export function ExamCalendarToolbar({
         <Button
           type="button"
           variant="outline"
-          className="min-h-10"
+          className="min-h-11"
           onClick={onToday}
         >
           Сегодня
         </Button>
       </div>
 
-      <div className="grid grid-cols-3 rounded-full border border-border bg-muted p-1">
+      <div className="grid grid-cols-3 rounded-xl bg-[#f0f0f3] dark:bg-muted p-1">
         {views.map((item) => (
           <button
             key={item.value}
@@ -74,9 +77,9 @@ export function ExamCalendarToolbar({
             aria-pressed={view === item.value}
             onClick={() => onViewChange(item.value)}
             className={cn(
-              "min-h-11 rounded-full px-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-studify-active sm:px-3.5",
+              "min-h-11 rounded-lg px-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-studify-active sm:px-3.5",
               view === item.value
-                ? "bg-background text-foreground shadow-sm"
+                ? "bg-card text-foreground shadow-sm"
                 : "text-foreground hover:bg-background/70",
             )}
           >

@@ -3,9 +3,9 @@ package middlewares
 import (
 	"net/http"
 	"strconv"
+	"studify/internal/util"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -19,30 +19,16 @@ func Metrics(requestsTotal *prometheus.CounterVec, requestDuration *prometheus.H
 
 			next.ServeHTTP(ww, r)
 
-			route := chi.RouteContext(r.Context()).RoutePattern()
-			if route == "" {
-				route = "unknown"
-			}
-
+			route := util.Route(r)
 			duration := time.Since(start).Seconds()
 			status := ww.Status()
 			if status == 0 {
 				status = http.StatusOK
 			}
 
-			method := metricMethod(r.Method)
+			method := util.HTTPMethod(r.Method)
 			requestsTotal.WithLabelValues(method, route, strconv.Itoa(status)).Inc()
 			requestDuration.WithLabelValues(method, route).Observe(duration)
 		})
-	}
-}
-
-func metricMethod(method string) string {
-	switch method {
-	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
-		http.MethodPatch, http.MethodDelete, http.MethodOptions:
-		return method
-	default:
-		return "other"
 	}
 }

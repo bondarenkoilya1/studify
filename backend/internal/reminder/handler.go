@@ -45,9 +45,9 @@ var targets = map[string]target{
 			SELECT u.is_email_verified,
 				CASE WHEN t.status = 'completed' THEN NULL
 					WHEN t.deadline_date IS NOT NULL THEN (t.deadline_date + 1)::timestamp AT TIME ZONE
-						COALESCE(NULLIF($3, ''), r.time_zone, 'UTC')
+						COALESCE(CASE WHEN NOT $4 THEN NULLIF($3, '') END, r.time_zone, NULLIF($3, ''), 'UTC')
 					ELSE t.deadline END,
-				r.lead_minutes, r.handled_for, r.outcome, COALESCE(NULLIF($3, ''), r.time_zone, 'UTC')
+				r.lead_minutes, r.handled_for, r.outcome, COALESCE(CASE WHEN NOT $4 THEN NULLIF($3, '') END, r.time_zone, NULLIF($3, ''), 'UTC')
 			FROM tasks t JOIN subjects s ON s.id = t.subject_id JOIN users u ON u.id = s.user_id
 			LEFT JOIN study_reminders r ON r.task_id = t.id
 			WHERE t.id = $1 AND s.user_id = $2`,
@@ -56,7 +56,7 @@ var targets = map[string]target{
 		column: "subject_id",
 		selectEvent: `
 			SELECT u.is_email_verified, s.exam_date, r.lead_minutes, r.handled_for, r.outcome,
-				COALESCE(NULLIF($3, ''), r.time_zone, 'UTC')
+				COALESCE(CASE WHEN NOT $4 THEN NULLIF($3, '') END, r.time_zone, NULLIF($3, ''), 'UTC')
 			FROM subjects s JOIN users u ON u.id = s.user_id
 			LEFT JOIN study_reminders r ON r.subject_id = s.id
 			WHERE s.id = $1 AND s.user_id = $2`,
@@ -91,7 +91,14 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	current, err := load(r.Context(), h.DB, t, id, userID, "")
+	zone := r.URL.Query().Get("time_zone")
+	if r.URL.Query().Has("time_zone") && !validZone(zone) {
+		httpx.WriteError(w, "time_zone must be an IANA time zone", http.StatusBadRequest)
+		return
+	}
+	// A requested zone only previews an unsaved reminder. Existing reminders
+	// retain their stored zone; GET never changes reminder state.
+	current, err := load(r.Context(), h.DB, t, id, userID, zone, true)
 	if writeError(w, r, err) {
 		return
 	}
@@ -113,7 +120,7 @@ func (h *Handler) Put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	current, err := load(r.Context(), h.DB, t, id, userID, req.TimeZone)
+	current, err := load(r.Context(), h.DB, t, id, userID, req.TimeZone, false)
 	if writeError(w, r, err) {
 		return
 	}
@@ -153,7 +160,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := load(r.Context(), h.DB, t, id, userID, ""); writeError(w, r, err) {
+	if _, err := load(r.Context(), h.DB, t, id, userID, "", true); writeError(w, r, err) {
 		return
 	}
 	_, err := h.DB.ExecContext(r.Context(), "DELETE FROM study_reminders WHERE "+t.column+" = $1", id)
@@ -163,10 +170,10 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func load(ctx context.Context, db internal.DBTX, t target, id, userID int64, zone string) (state, error) {
+func load(ctx context.Context, db internal.DBTX, t target, id, userID int64, zone string, preferSavedZone bool) (state, error) {
 	var current state
 	var handledFor *time.Time
-	err := db.QueryRowContext(ctx, t.selectEvent, id, userID, zone).Scan(
+	err := db.QueryRowContext(ctx, t.selectEvent, id, userID, zone, preferSavedZone).Scan(
 		&current.Verified, &current.EventAt, &current.LeadMinutes, &handledFor, &current.Outcome, &current.TimeZone,
 	)
 	if err == nil {

@@ -5,7 +5,8 @@ import { UnverifiedEmailCard } from "./unverified-email-card";
 export function EmailVerificationSection() {
   const { data: user } = useCurrentUser();
 
-  const isVerified = user?.is_email_verified ?? false;
+  if (!user) return null;
+  const isVerified = user.is_email_verified;
 
   return (
     <section className="space-y-3">
@@ -19,7 +20,11 @@ export function EmailVerificationSection() {
         )}
       </div>
 
-      {isVerified ? <VerifiedEmailCard /> : <UnverifiedEmailCard />}
+      {isVerified ? (
+        <VerifiedEmailCard />
+      ) : (
+        <UnverifiedEmailCard userId={user.id} />
+      )}
     </section>
   );
 }

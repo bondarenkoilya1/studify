@@ -56,7 +56,7 @@ func newRouter(h *Handler, ping databasePing, corsOrigins []string, reg *prometh
 	r.Use(middlewares.RequestID)
 	r.Use(middlewares.RequestLogger)
 	r.Use(middlewares.Metrics(m.requestsTotal, m.requestsDuration))
-	r.Use(chiMiddleware.Recoverer)
+	r.Use(middlewares.Recover)
 	if len(h.Config.TrustedProxyCIDRs) > 0 {
 		r.Use(chiMiddleware.ClientIPFromXFF(h.Config.TrustedProxyCIDRs...))
 	} else {

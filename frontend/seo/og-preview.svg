@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#f5f5f7"/>
+  <g transform="translate(64 56) scale(1.5)">
+    <rect width="32" height="32" rx="8" fill="#1677FF"/>
+    <path d="M16 6.5L4.5 12.5L16 18.5L27.5 12.5L16 6.5Z" fill="white"/>
+    <path d="M8.5 14.5V20.5C8.5 22.8 11.8 25 16 25C20.2 25 23.5 22.8 23.5 20.5V14.5L16 18.5L8.5 14.5Z" fill="white" fill-opacity="0.9"/>
+    <path d="M27.5 13.5V20" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+    <circle cx="27.5" cy="20.5" r="1" fill="white"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="128" y="89" font-size="38" font-weight="700" letter-spacing="-1.6" fill="#1d1d1f">Studify</text>
+    <text x="65" y="160" font-size="21" font-weight="700" fill="#0066cc">Планировщик для студентов</text>
+    <text x="60" y="238" font-size="51" font-weight="700" letter-spacing="-1.7" fill="#1d1d1f">Что сдавать</text>
+    <text x="60" y="301" font-size="51" font-weight="700" letter-spacing="-1.7" fill="#1d1d1f">и когда</text>
+    <text x="60" y="364" font-size="51" font-weight="700" letter-spacing="-1.7" fill="#1d1d1f">готовиться</text>
+    <text x="64" y="433" font-size="26" fill="#6e6e73">В одном учебном плане.</text>
+    <path d="M64 490H526" stroke="#d6d6da" stroke-width="2"/>
+    <text x="64" y="536" font-size="22" font-weight="700" fill="#1d1d1f">Задачи</text>
+    <circle cx="169" cy="529" r="3" fill="#909096"/>
+    <text x="188" y="536" font-size="22" font-weight="700" fill="#1d1d1f">Календарь</text>
+    <circle cx="326" cy="529" r="3" fill="#909096"/>
+    <text x="345" y="536" font-size="22" font-weight="700" fill="#1d1d1f">Напоминания</text>
+    <rect x="590" y="94" width="548" height="470" rx="34" fill="#e2e2e7"/>
+    <rect x="584" y="84" width="548" height="470" rx="34" fill="white" stroke="#dcdce1" stroke-width="1.5"/>
+    <rect x="617" y="118" width="48" height="48" rx="14" fill="#e9f2ff"/>
+    <g stroke="#0066cc" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="629" y="131" width="24" height="22" rx="3"/><path d="M629 138h24m-18-10v6m12-6v6m-11 13 3 3 6-7"/></g>
+    <text x="681" y="140" font-size="25" font-weight="700" fill="#1d1d1f">Учебная неделя</text>
+    <text x="681" y="165" font-size="18" fill="#6e6e73">Пример</text>
+    <path d="M618 190h478" stroke="#dedee3" stroke-width="1.5"/>
+    <text x="618" y="237" font-size="18" font-weight="700" fill="#6e6e73">Физика</text>
+    <text x="618" y="280" font-size="29" font-weight="700" fill="#1d1d1f">Лабораторная работа</text>
+    <rect x="617" y="307" width="229" height="124" rx="18" fill="#f4f8ff"/>
+    <text x="635" y="339" font-size="19" font-weight="700" fill="#0066cc">День работы</text>
+    <text x="635" y="390" font-size="25" font-weight="700" fill="#1d1d1f">Понедельник</text>
+    <rect x="859" y="307" width="237" height="124" rx="18" fill="#f5f5f7"/>
+    <text x="878" y="339" font-size="19" font-weight="700" fill="#6e6e73">Срок сдачи</text>
+    <text x="878" y="390" font-size="25" font-weight="700" fill="#1d1d1f">Среда</text>
+    <text x="618" y="478" font-size="23" font-weight="700" fill="#1d1d1f">Одно задание — две даты.</text>
+    <text x="618" y="512" font-size="18" fill="#6e6e73">Планируйте работу без переноса срока сдачи.</text>
+  </g>
+</svg>

@@ -1,45 +1,40 @@
 import type { EventDisplayInfo } from "@fullcalendar/react";
-import { EXAM_TYPE_LABELS } from "@/entities/subject";
-import type { TaskEventKind } from "../model/calendar-events";
-
-const taskLabels: Record<TaskEventKind, string> = {
-  plan: "План",
-  deadline: "Срок сдачи",
-  "plan-and-deadline": "План и срок сдачи",
-};
+import type { StudyCalendarEvent } from "../model/calendar-events";
+import { calendarEventPresentation } from "../model/calendar-event-presentation";
 
 export function ExamCalendarEvent({ event, timeText, view }: EventDisplayInfo) {
-  const { kind, examType, overdue, subjectName } = event.extendedProps as {
-    kind?: TaskEventKind;
-    examType?: keyof typeof EXAM_TYPE_LABELS;
-    overdue?: boolean;
-    subjectName?: string;
-  };
-  const label = kind
-    ? taskLabels[kind]
-    : examType && EXAM_TYPE_LABELS[examType];
+  const props = event.extendedProps as StudyCalendarEvent["extendedProps"];
+  const { label, borderColor, textColor, statusLabel } =
+    calendarEventPresentation(props);
   const description = [
     label,
-    timeText,
     event.title,
-    overdue && "Просрочено",
-    subjectName,
+    timeText,
+    statusLabel,
+    props.subjectName,
   ]
     .filter(Boolean)
     .join(" · ");
 
   return (
-    <div className="min-w-0 px-1 py-0.5" title={description}>
+    <span
+      className={`block min-w-0 px-1 py-0.5 text-xs leading-snug text-[#1d1d1f] ${view.type.startsWith("list") ? "wrap-anywhere whitespace-normal" : "truncate"}`}
+      title={description}
+    >
       <span
-        className={`block text-[12px] leading-tight ${view.type === "listUpcoming" ? "wrap-anywhere whitespace-normal" : "truncate"}`}
-      >
-        {label && <span className="font-semibold">{label}: </span>}
-        {timeText && <span>{timeText} · </span>}
-        <span>{event.title}</span>
-        {overdue && (
-          <span className="font-semibold text-red-800"> · Просрочено</span>
-        )}
-      </span>
-    </div>
+        data-event-accent
+        aria-hidden="true"
+        className="inline-block size-1.5 shrink-0 rounded-full align-middle mr-1"
+        style={{ backgroundColor: borderColor }}
+      />
+      <span className="font-medium">{label}:</span> <span>{event.title}</span>
+      {timeText && <span> · {timeText}</span>}
+      {statusLabel && (
+        <span className="font-medium" style={{ color: textColor }}>
+          {" "}
+          · {statusLabel}
+        </span>
+      )}
+    </span>
   );
 }

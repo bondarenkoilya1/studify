@@ -61,7 +61,7 @@ export function UploadSubjectFile({ subjectId }: { subjectId: number }) {
       <Button
         type="button"
         variant="outline"
-        size="sm"
+        size="lg"
         disabled={upload.isPending}
         focusableWhenDisabled
         aria-busy={upload.isPending}

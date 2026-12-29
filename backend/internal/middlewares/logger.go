@@ -46,8 +46,11 @@ func RequestLogger(next http.Handler) http.Handler {
 			status = http.StatusOK
 		}
 
+		route := util.Route(r)
 		level := slog.LevelInfo
 		switch {
+		case status >= 200 && status < 300 && (route == "/livez" || route == "/readyz"):
+			level = slog.LevelDebug
 		case status >= http.StatusInternalServerError:
 			level = slog.LevelError
 		case status >= http.StatusBadRequest && status != http.StatusUnauthorized:
@@ -59,9 +62,25 @@ func RequestLogger(next http.Handler) http.Handler {
 			level,
 			"request completed",
 			util.AttrMethod(r.Method),
-			util.AttrPath(r.URL.Path),
+			util.AttrRoute(r),
 			util.AttrStatus(status),
 			util.AttrDuration(time.Since(start)),
 		)
+	})
+}
+
+// Recover logs no panic values or raw request targets.
+func Recover(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				if v == http.ErrAbortHandler {
+					panic(v)
+				}
+				slog.ErrorContext(r.Context(), "request panic", util.AttrRoute(r))
+				w.WriteHeader(http.StatusInternalServerError)
+			}
+		}()
+		next.ServeHTTP(w, r)
 	})
 }

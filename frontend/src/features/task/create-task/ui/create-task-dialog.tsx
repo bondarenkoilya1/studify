@@ -12,6 +12,7 @@ import { Button } from "@/shared/ui/button";
 import { FormError, FormField } from "@/shared/ui/form-field";
 import { Input } from "@/shared/ui/input";
 import { Controller } from "react-hook-form";
+import { addDays, isSameDay, startOfDay } from "date-fns";
 import type { StudyPlanSubjectsItem, Task } from "@/shared/api";
 import { DatePicker } from "@/shared/ui/date-picker";
 
@@ -124,7 +125,7 @@ export function CreateTaskDialog({
               ? "Измените параметры или сроки задачи."
               : addingFirstSubject
                 ? "Первый предмет будет создан вместе с задачей."
-                : "Срок сдачи можно добавить позже."}
+                : "День работы и срок сдачи можно указать позже."}
           </DialogDescription>
         </DialogHeader>
 
@@ -221,28 +222,101 @@ export function CreateTaskDialog({
               </FormField>
             )}
 
-            <FormField htmlFor="create-task-deadline" label="Дедлайн">
-              <Controller
-                control={form.control}
-                name="deadline_date"
-                render={({ field, fieldState }) => (
-                  <>
-                    <DatePicker
-                      id="create-task-deadline"
-                      value={field.value ?? undefined}
-                      clearable
-                      clearLabel="Очистить дедлайн"
-                      disablePast={!task}
-                      onChange={(date) => field.onChange(date ?? null)}
-                    />
+            <fieldset className="min-w-0 space-y-2">
+              <legend className="sr-only">Даты задачи (необязательно)</legend>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField
+                  htmlFor="create-task-scheduled-at"
+                  label="Когда поработаешь?"
+                >
+                  <Controller
+                    control={form.control}
+                    name="scheduled_date"
+                    render={({ field, fieldState }) => {
+                      const today = startOfDay(new Date());
+                      const tomorrow = addDays(today, 1);
+                      const isSelected = (date: Date) =>
+                        field.value !== null && isSameDay(field.value, date);
+                      function chooseDay(offset: number) {
+                        const day = addDays(startOfDay(new Date()), offset);
+                        if (!isSelected(day)) field.onChange(day);
+                      }
+                      return (
+                        <>
+                          <DatePicker
+                            id="create-task-scheduled-at"
+                            value={field.value ?? undefined}
+                            clearable
+                            clearLabel="Очистить день работы"
+                            disablePast={!task}
+                            onChange={(date) => field.onChange(date ?? null)}
+                          />
+                          <div
+                            role="group"
+                            aria-label="Быстрый выбор дня работы"
+                            className="mt-2 flex flex-wrap gap-2"
+                          >
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={
+                                isSelected(today) ? "secondary" : "outline"
+                              }
+                              className="min-h-11"
+                              aria-pressed={isSelected(today)}
+                              onClick={() => chooseDay(0)}
+                            >
+                              Сегодня
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={
+                                isSelected(tomorrow) ? "secondary" : "outline"
+                              }
+                              className="min-h-11"
+                              aria-pressed={isSelected(tomorrow)}
+                              onClick={() => chooseDay(1)}
+                            >
+                              Завтра
+                            </Button>
+                          </div>
+                          {fieldState.error?.message && (
+                            <FormError>{fieldState.error.message}</FormError>
+                          )}
+                        </>
+                      );
+                    }}
+                  />
+                </FormField>
 
-                    {fieldState.error?.message && (
-                      <FormError>{fieldState.error.message}</FormError>
+                <FormField htmlFor="create-task-deadline" label="Сдать до">
+                  <Controller
+                    control={form.control}
+                    name="deadline_date"
+                    render={({ field, fieldState }) => (
+                      <>
+                        <DatePicker
+                          id="create-task-deadline"
+                          value={field.value ?? undefined}
+                          clearable
+                          clearLabel="Очистить дедлайн"
+                          disablePast={!task}
+                          onChange={(date) => field.onChange(date ?? null)}
+                        />
+
+                        {fieldState.error?.message && (
+                          <FormError>{fieldState.error.message}</FormError>
+                        )}
+                      </>
                     )}
-                  </>
-                )}
-              />
-            </FormField>
+                  />
+                </FormField>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Обе даты необязательны. День работы не меняет срок сдачи.
+              </p>
+            </fieldset>
 
             {subjects && (
               <Button
@@ -321,32 +395,6 @@ export function CreateTaskDialog({
                     {form.formState.errors.estimated_time.message}
                   </FormError>
                 )}
-              </FormField>
-
-              <FormField
-                htmlFor="create-task-scheduled-at"
-                label="Запланировано на"
-              >
-                <Controller
-                  control={form.control}
-                  name="scheduled_date"
-                  render={({ field, fieldState }) => (
-                    <>
-                      <DatePicker
-                        id="create-task-scheduled-at"
-                        value={field.value ?? undefined}
-                        clearable
-                        clearLabel="Очистить дату выполнения"
-                        disablePast={!task}
-                        onChange={(date) => field.onChange(date ?? null)}
-                      />
-
-                      {fieldState.error?.message && (
-                        <FormError>{fieldState.error.message}</FormError>
-                      )}
-                    </>
-                  )}
-                />
               </FormField>
 
               <div className="grid gap-3 sm:grid-cols-3">

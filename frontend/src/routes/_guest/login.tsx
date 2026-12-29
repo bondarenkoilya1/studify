@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { subjectTaskViewSchema } from "@/entities/task/model/filters";
-import { CenteredPage } from "@/shared/ui/centered-page";
+import { AuthFrame } from "@/features/auth/ui/auth-frame";
 import { LoginForm } from "@/features/auth/login-by-email";
 import { z } from "zod";
 
@@ -19,7 +19,7 @@ function LoginPage() {
   const { confirmToken, subject, task, event, type, sort } = Route.useSearch();
 
   return (
-    <CenteredPage>
+    <AuthFrame>
       <LoginForm
         confirmToken={confirmToken}
         subjectId={subject}
@@ -27,6 +27,6 @@ function LoginPage() {
         subjectEvent={event}
         subjectView={{ type, sort }}
       />
-    </CenteredPage>
+    </AuthFrame>
   );
 }

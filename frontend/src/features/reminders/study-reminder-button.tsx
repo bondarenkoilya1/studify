@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
 import {
@@ -11,7 +12,7 @@ import {
 } from "@/shared/api";
 import { getRequestErrorMessage } from "@/shared/api/request-error-message";
 import { formatStudyDate } from "@/shared/lib/study-date";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import {
   Dialog,
   DialogBody,
@@ -58,18 +59,26 @@ function ReminderDialog({
   const queryClient = useQueryClient();
   const timingId = useId();
   const [minutes, setMinutes] = useState<number>();
-  const { data, isError, refetch } = useGetReminder(target, id, {
-    query: { staleTime: 0 },
-  });
-  const key = getGetReminderQueryKey(target, id);
+  const params = {
+    time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+  const { data, isError, isFetching, refetch } = useGetReminder(
+    target,
+    id,
+    params,
+    {
+      query: { staleTime: 0 },
+    },
+  );
+  const key = getGetReminderQueryKey(target, id, params);
   const save = useMutation({
     meta: { inlineError: true },
-    mutationFn: (lead: number) =>
+    mutationFn: ({ lead, zone }: { lead: number; zone: string }) =>
       putReminder(target, id, {
         lead_minutes: lead,
-        time_zone: data?.lead_minutes
-          ? data.time_zone
-          : Intl.DateTimeFormat().resolvedOptions().timeZone,
+        // The server returns the exact zone used to calculate event_at,
+        // including the saved zone of an existing reminder.
+        time_zone: zone,
       }),
     onSuccess: (saved) => {
       queryClient.setQueryData(key, saved);
@@ -86,9 +95,12 @@ function ReminderDialog({
   });
   const pending = save.isPending || disable.isPending;
   const lead = minutes ?? data?.lead_minutes ?? 60;
+  const eventTime = data?.event_at ? Date.parse(data.event_at) : NaN;
+  const previewTime = eventTime - lead * 60_000;
+  const activeEmail = data?.verified && eventTime > Date.now();
+  const previewValid = Number.isFinite(previewTime) && previewTime > Date.now();
+  const isSaved = data?.lead_minutes != null && minutes === undefined;
   const when = data?.send_at;
-  const activeEmail =
-    data?.verified && data.event_at && Date.parse(data.event_at) > Date.now();
   const error = save.error ?? disable.error;
 
   return (
@@ -125,12 +137,50 @@ function ReminderDialog({
               Загружаем напоминание…
             </p>
           ))}
+        {data && isError && (
+          <div className="space-y-2">
+            <FormError variant="summary">
+              Не удалось обновить настройки. Повторите, чтобы проверить время.
+            </FormError>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void refetch()}
+            >
+              Повторить
+            </Button>
+          </div>
+        )}
         {data && (
           <>
             {!data.verified && (
-              <p className="text-sm text-muted-foreground">
-                Подтвердите адрес почты в профиле, чтобы получать напоминания.
-              </p>
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Подтвердите почту в профиле, затем вернитесь к этому окну.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    to="/settings/profile"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "lg",
+                    })}
+                  >
+                    Профиль (новая вкладка)
+                  </Link>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    disabled={isFetching}
+                    onClick={() => void refetch()}
+                  >
+                    Проверить подтверждение
+                  </Button>
+                </div>
+              </div>
             )}
             {data.verified && !activeEmail && (
               <p className="text-sm text-muted-foreground">
@@ -154,14 +204,27 @@ function ReminderDialog({
                 onSubmit={(event) => {
                   event.preventDefault();
                   disable.reset();
-                  if (!pending) save.mutate(lead);
+                  if (!pending && previewValid && !isFetching && !isError)
+                    save.mutate({ lead, zone: data.time_zone });
                 }}
               >
-                {when && (
-                  <p role="status" className="text-sm text-muted-foreground">
-                    {Date.parse(when) <= Date.now()
+                <p className="text-sm text-muted-foreground">
+                  {target === "task"
+                    ? "Напоминание о сроке сдачи, а не о дне работы."
+                    : "Напоминание о событии предмета."}
+                </p>
+                <p role="status" className="text-sm text-muted-foreground">
+                  {isSaved && when
+                    ? Date.parse(when) <= Date.now()
                       ? "Ожидает отправки."
-                      : `Запланировано на ${formatStudyDate(when, "d MMMM, HH:mm")} по времени устройства.`}
+                      : `Запланировано на ${formatStudyDate(when, "d MMMM yyyy, HH:mm")} по времени устройства.`
+                    : previewValid
+                      ? `После сохранения отправка будет запланирована на ${formatStudyDate(new Date(previewTime), "d MMMM yyyy, HH:mm")} по времени устройства.`
+                      : "Выбранное время уже прошло. Выберите меньший интервал."}
+                </p>
+                {data.time_zone !== params.time_zone && (
+                  <p className="text-xs text-muted-foreground">
+                    Часовой пояс напоминания: {data.time_zone}
                   </p>
                 )}
                 <FormField
@@ -192,7 +255,10 @@ function ReminderDialog({
                     ))}
                   </select>
                 </FormField>
-                <Button type="submit" disabled={pending}>
+                <Button
+                  type="submit"
+                  disabled={pending || !previewValid || isFetching || isError}
+                >
                   {save.isPending ? "Сохраняем…" : "Сохранить"}
                 </Button>
               </form>

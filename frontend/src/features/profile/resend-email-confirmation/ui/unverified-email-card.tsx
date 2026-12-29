@@ -1,7 +1,7 @@
 import { MailWarning } from "lucide-react";
 import { ResendEmailButton } from "./resend-email-button";
 
-export function UnverifiedEmailCard() {
+export function UnverifiedEmailCard({ userId }: { userId: number }) {
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-amber-500/20 bg-amber-500/10 p-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex items-center gap-3">
@@ -13,12 +13,13 @@ export function UnverifiedEmailCard() {
           </p>
 
           <p className="text-sm text-muted-foreground">
-            Проверьте входящие или запросите новое письмо.
+            Планом уже можно пользоваться. Для напоминаний по почте подтвердите
+            адрес по ссылке из письма.
           </p>
         </div>
       </div>
 
-      <ResendEmailButton />
+      <ResendEmailButton key={userId} userId={userId} />
     </div>
   );
 }

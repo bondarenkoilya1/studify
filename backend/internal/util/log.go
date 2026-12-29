@@ -1,8 +1,17 @@
 package util
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"log/slog"
+	"net/http"
+	"net/textproto"
+	"strings"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -13,21 +22,34 @@ const (
 	KeyTaskID        = "task_id"
 	KeyMethod        = "method"
 	KeyPath          = "path"
-	KeyURL           = "url"
 	KeyStatus        = "status"
-	KeyDuration      = "duration"
+	KeyDuration      = "duration_ms"
 	KeyCorrelationID = "correlation_id"
 )
 
+// Driver messages can contain SQL values, email addresses and credentials.
 func AttrError(err error) slog.Attr {
-	if err == nil {
+	var pg *pgconn.PgError
+	var smtp *textproto.Error
+	switch {
+	case err == nil:
 		return slog.String(KeyError, "")
+	case errors.Is(err, context.Canceled):
+		return slog.String(KeyError, "canceled")
+	case errors.Is(err, context.DeadlineExceeded):
+		return slog.String(KeyError, "timeout")
+	case errors.As(err, &pg) && pg != nil:
+		if len(pg.Code) == 5 && strings.Trim(pg.Code, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ") == "" {
+			return slog.String(KeyError, "postgres:"+pg.Code)
+		}
+		return slog.String(KeyError, "postgres")
+	case errors.As(err, &smtp) && smtp != nil:
+		return slog.String(KeyError, fmt.Sprintf("smtp:%d", smtp.Code))
 	}
-	return slog.String(KeyError, err.Error())
-}
-
-func AttrAnyError(err any) slog.Attr {
-	return slog.Any(KeyError, err)
+	for errors.Unwrap(err) != nil {
+		err = errors.Unwrap(err)
+	}
+	return slog.String(KeyError, fmt.Sprintf("%T", err))
 }
 
 func AttrUserID(id int64) slog.Attr {
@@ -46,16 +68,30 @@ func AttrTaskID(id int64) slog.Attr {
 	return slog.Int64(KeyTaskID, id)
 }
 
+func HTTPMethod(method string) string {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions:
+		return method
+	default:
+		return "other"
+	}
+}
+
 func AttrMethod(method string) slog.Attr {
-	return slog.String(KeyMethod, method)
+	return slog.String(KeyMethod, HTTPMethod(method))
 }
 
-func AttrPath(path string) slog.Attr {
-	return slog.String(KeyPath, path)
+func Route(r *http.Request) string {
+	if rc := chi.RouteContext(r.Context()); rc != nil {
+		if pattern := rc.RoutePattern(); pattern != "" && !strings.HasSuffix(pattern, "/*") {
+			return pattern
+		}
+	}
+	return "unknown"
 }
 
-func AttrURL(url string) slog.Attr {
-	return slog.String(KeyURL, url)
+func AttrRoute(r *http.Request) slog.Attr {
+	return slog.String(KeyPath, Route(r))
 }
 
 func AttrStatus(status int) slog.Attr {
@@ -63,7 +99,7 @@ func AttrStatus(status int) slog.Attr {
 }
 
 func AttrDuration(d time.Duration) slog.Attr {
-	return slog.Duration(KeyDuration, d)
+	return slog.Float64(KeyDuration, float64(d)/float64(time.Millisecond))
 }
 
 func AttrCorrelationID(id string) slog.Attr {

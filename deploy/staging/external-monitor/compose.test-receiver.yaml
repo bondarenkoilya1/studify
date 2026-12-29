@@ -1,0 +1,12 @@
+# Use only on an isolated TEST Compose project with --receiver local-test.
+# No host ports; no credentials; records event counts, never payloads.
+services:
+  studify-alert-test-sink:
+    networks: [private]
+    image: ${STUDIFY_ALERT_TEST_PYTHON_IMAGE:?set reviewed Python image including digest}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ${STUDIFY_ALERT_SINK_SCRIPT:?absolute path to studify_alert_sink.py}:/fixture/sink.py:ro
+    command: ["python3", "-B", "/fixture/sink.py", "--bind", "0.0.0.0"]

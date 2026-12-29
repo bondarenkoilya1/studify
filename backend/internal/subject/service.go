@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"studify/internal/media"
 	"studify/internal/util"
@@ -41,8 +42,13 @@ const (
 	maxUserFiles    = 100
 )
 
+// ActiveJob returns the current job of the single background worker, if any.
+// It is used only for matching queue rows, never as a metric label.
+func (s *Service) ActiveJob() *string { return s.active.Load() }
+
 type Service struct {
-	db *sql.DB
+	active atomic.Pointer[string]
+	db     *sql.DB
 }
 
 func NewService(db *sql.DB) *Service {
@@ -239,7 +245,6 @@ func (s *Service) uploadThumbnail(ctx context.Context, userID, subjectID int64, 
 		path, ok := thumbnailFilePath(*oldURL)
 		if !ok {
 			slog.ErrorContext(ctx, "unexpected thumbnail url",
-				util.AttrURL(*oldURL),
 				util.AttrSubjectID(subjectID),
 			)
 		} else {
@@ -329,7 +334,6 @@ func thumbnailFilePath(thumbnailURL string) (string, bool) {
 func removeFile(path string) {
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
 		slog.Error("failed to delete file",
-			util.AttrPath(path),
 			util.AttrError(err),
 		)
 	}

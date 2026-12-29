@@ -44,3 +44,33 @@ compose exec -T api sh -ec '
     echo "$metrics" | grep -qx "studify_queue_scrape_success 1"
     echo "$metrics" | grep -E "^studify_(queue_entries|mail_delivery_total|worker_outcomes_total)"
 '
+
+# Use Grafana's network path and wait for a fresh scrape of this target.
+compose exec -T grafana sh -eu <<'MONITOR'
+code=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/datasources)
+if [ "$code" != 401 ]; then
+    echo "Expected Grafana to deny anonymous access, got $code" >&2
+    exit 1
+fi
+selector='{job="studify-staging",environment="staging",service="api",instance="127.0.0.1:9091"}'
+start=$(date +%s)
+query="(up$selector == 1) and (studify_queue_scrape_success$selector == 1) and (timestamp(up$selector) >= $start)"
+query="$query and on() (pg_up{job=\"studify-postgres\"} == 1)
+    and on() (timestamp(pg_up{job=\"studify-postgres\"}) >= $start)
+    and on() (pg_exporter_last_scrape_error == 0)
+    and on() (pg_database_size_bytes{datname=\"studify\"} > 0)
+    and on() (node_textfile_scrape_error{job=\"studify-node\"} == 0)
+    and on() (timestamp(node_memory_MemAvailable_bytes{job=\"studify-node\"}) >= $start)
+    and on() node_filesystem_files_free and on() node_cpu_seconds_total and on() node_load1"
+attempt=0
+while [ "$attempt" -lt 20 ]; do
+    result=$(curl -fsSG --max-time 3 --data-urlencode "query=$query" http://api:9090/api/v1/query) || result=''
+    case "$result" in
+        *'"result":[{"metric":{'*) echo "API, queue, PostgreSQL and node scrapes OK"; exit 0 ;;
+    esac
+    attempt=$((attempt + 1))
+    sleep 3
+done
+echo "Missing staging API, queue, PostgreSQL or node metrics from Prometheus" >&2
+exit 1
+MONITOR

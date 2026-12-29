@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { formatStudyDate } from "@/shared/lib/study-date";
 import {
   Globe2,
@@ -9,6 +9,7 @@ import {
   LogOut,
   Monitor,
   RefreshCw,
+  Shield,
   ShieldCheck,
   Smartphone,
   Tablet,
@@ -23,7 +24,7 @@ import {
   useRevokeSession,
   type Session,
 } from "@/shared/api";
-import { endSession } from "@/entities/user";
+import { endSession, useCurrentUser } from "@/entities/user";
 import { Button } from "@/shared/ui/button";
 import {
   Dialog,
@@ -48,6 +49,7 @@ function RouteComponent() {
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<SessionDialog>(null);
   const sessionsQuery = useGetUserSessionsSuspense();
+  const { data: user } = useCurrentUser();
 
   const logoutCurrentMutation = useLogoutUser({
     mutation: {
@@ -102,7 +104,7 @@ function RouteComponent() {
             <div className="relative flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
               <div className="max-w-xl">
                 <div className="mb-3 flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                  <ShieldCheck className="size-5" />
+                  <Shield className="size-5" aria-hidden="true" />
                 </div>
 
                 <h2 className="text-xl font-semibold tracking-tight">
@@ -140,22 +142,56 @@ function RouteComponent() {
                   {sessions.length}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {sessions.length === 1
-                    ? "активное устройство"
-                    : "активных устройств"}
+                  Активные сессии
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 border-t p-5 sm:border-l sm:border-t-0 sm:px-8">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-500/10">
-                <ShieldCheck className="size-4 text-emerald-600 dark:text-emerald-400" />
-              </div>
-              <div>
-                <p className="text-sm font-medium">Аккаунт защищён</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Регулярно проверяйте список устройств
+            <div className="flex items-start gap-3 border-t p-5 sm:border-l sm:border-t-0 sm:px-8">
+              {user?.is_email_verified && user.is_totp_enabled ? (
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10">
+                  <ShieldCheck
+                    className="size-4 text-emerald-600 dark:text-emerald-400"
+                    aria-hidden="true"
+                  />
+                </div>
+              ) : (
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
+                  <Shield
+                    className="size-4 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-medium">
+                  {user
+                    ? user.is_totp_enabled
+                      ? "Двухфакторная защита включена"
+                      : "Двухфакторная защита не включена"
+                    : "Настройки безопасности"}
                 </p>
+                {user && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {user.is_email_verified
+                      ? "Почта подтверждена"
+                      : "Почта не подтверждена"}
+                  </p>
+                )}
+                <Link
+                  to={
+                    user && !user.is_email_verified
+                      ? "/settings/profile"
+                      : "/settings/security"
+                  }
+                  className="mt-2 inline-flex min-h-8 items-center rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  {user && !user.is_email_verified
+                    ? "Подтвердить почту"
+                    : user && !user.is_totp_enabled
+                      ? "Настроить 2FA"
+                      : "Настройки безопасности"}
+                </Link>
               </div>
             </div>
           </div>

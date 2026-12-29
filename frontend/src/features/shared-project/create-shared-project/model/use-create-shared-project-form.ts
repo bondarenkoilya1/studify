@@ -79,8 +79,8 @@ export function useCreateSharedProjectForm(
         message: getRequestErrorMessage(
           error,
           project
-            ? "Не удалось сохранить общий предмет."
-            : "Не удалось создать общий предмет.",
+            ? "Не удалось сохранить ссылку."
+            : "Не удалось добавить ссылку.",
           {
             invalid: "Проверьте ссылку и данные автора.",
           },
@@ -95,7 +95,7 @@ export function useCreateSharedProjectForm(
           queryKey: getGetSharedProjectCatalogQueryKey(),
         }),
       ]);
-      toast.success(project ? "Изменения сохранены" : "Общий предмет создан");
+      toast.success(project ? "Изменения сохранены" : "Ссылка сохранена");
       onSuccess?.();
     },
   });

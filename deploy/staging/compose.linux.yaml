@@ -1,0 +1,17 @@
+# Linux host only. Isolate host mounts from the default Docker Desktop stack.
+services:
+  node-exporter:
+    pid: host
+    volumes:
+      - /:/host:ro,rslave
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --collector.disable-defaults
+      - --collector.cpu
+      - --collector.meminfo
+      - --collector.loadavg
+      - --collector.filesystem
+      - --collector.textfile
+      - --collector.textfile.directory=/textfile

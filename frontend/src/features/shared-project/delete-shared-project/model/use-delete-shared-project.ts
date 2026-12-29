@@ -23,11 +23,11 @@ export function useDeleteSharedProject() {
             queryKey: getGetSharedProjectCatalogQueryKey(),
           }),
         ]);
-        toast.success("Общий предмет удалён");
+        toast.success("Ссылка удалена");
       },
       onError: (error) =>
         toast.error(
-          getRequestErrorMessage(error, "Не удалось удалить общий предмет."),
+          getRequestErrorMessage(error, "Не удалось удалить ссылку."),
         ),
     },
   });

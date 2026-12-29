@@ -3,6 +3,9 @@ global:
   evaluation_interval: 15s
 
 scrape_configs:
-  - job_name: studify
+  - job_name: studify-dev
     static_configs:
       - targets: ["backend:9091"]
+        labels:
+          environment: dev
+          service: api

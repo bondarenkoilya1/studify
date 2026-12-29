@@ -42,7 +42,7 @@ function SettingsHeader({
   avatarUrl?: string | null;
 }) {
   return (
-    <header className="rounded-2xl border bg-card text-card-foreground">
+    <header className="rounded-2xl border border-border bg-card text-card-foreground">
       <div className="flex items-center gap-3 p-4 sm:gap-4 sm:p-5">
         <AvatarUploadField
           email={email}
@@ -67,10 +67,11 @@ function SettingsSidebar() {
   const linkClass =
     "flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring";
 
-  const activeClass = "bg-muted text-foreground border border-border shadow-sm";
+  const activeClass =
+    "bg-card text-studify-active border border-border dark:text-blue-300";
 
   const inactiveClass =
-    "text-muted-foreground border border-transparent hover:bg-muted/50 hover:text-foreground";
+    "text-muted-foreground border border-transparent hover:bg-muted hover:text-foreground";
 
   return (
     <nav

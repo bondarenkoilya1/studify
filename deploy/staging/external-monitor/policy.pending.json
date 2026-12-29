@@ -1,0 +1,27 @@
+{
+  "owner": null,
+  "evaluation_interval": null,
+  "health_for": null,
+  "threshold_for": null,
+  "group_wait": null,
+  "group_interval": null,
+  "repeat_interval": null,
+  "observation_window": null,
+  "event_for": null,
+  "http_min_samples": null,
+  "http_5xx_count": null,
+  "http_5xx_ratio": null,
+  "p95_seconds": null,
+  "mail_oldest_seconds": null,
+  "file_oldest_seconds": null,
+  "backup_max_age_seconds": null,
+  "restore_max_age_seconds": null,
+  "inode_free_fraction": null,
+  "disk_mounts": {
+    "/": null
+  },
+  "probe_timeout": null,
+  "probe_interval": null,
+  "cert_notice_seconds": null,
+  "maintenance": null
+}

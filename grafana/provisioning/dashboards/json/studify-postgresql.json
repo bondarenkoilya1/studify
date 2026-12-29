@@ -1,0 +1,822 @@
+{
+  "uid": "studify-postgresql",
+  "title": "Studify · PostgreSQL",
+  "description": "Пул Go, статистика PostgreSQL и свежесть копий/восстановления. Окружение выбирается сверху. Интервал сбора 15 с; ставки и приросты используют адаптивное окно. PostgreSQL и node exporter по умолчанию есть только на staging.",
+  "tags": [
+    "studify",
+    "D11",
+    "monitoring"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {},
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "templating": {
+    "list": [
+      {
+        "name": "environment",
+        "label": "Окружение",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "studify-prometheus"
+        },
+        "definition": "label_values(up, environment)",
+        "query": {
+          "query": "label_values(up, environment)",
+          "refId": "StandardVariableQuery"
+        },
+        "refresh": 1,
+        "sort": 1,
+        "multi": false,
+        "includeAll": false,
+        "hide": 0,
+        "options": [],
+        "current": {}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Сбор PostgreSQL · $environment",
+      "description": "Состояние на момент последней выборки: Prometheus видит exporter; exporter видит базу. При отсутствии exporter в dev значения недоступны.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "interval": "15s",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Нет данных",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Нет",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Да",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "orientation": "auto",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "interval": "15s",
+          "expr": "up{environment=\"$environment\",service=\"postgres\"}",
+          "legendFormat": "Exporter HTTP"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "interval": "15s",
+          "expr": "pg_up{environment=\"$environment\",service=\"postgres\"}",
+          "legendFormat": "Соединение с БД"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Есть отметки резервирования? · $environment",
+      "description": "Данные textfile-коллектора. «Нет отметки» означает отсутствие подтверждённого события в этом проекте, а не неуспешную попытку. Нет ряда ≠ 0.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 5
+      },
+      "interval": "15s",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Нет данных",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Нет отметки",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Есть отметка",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "textMode": "value_and_name",
+        "colorMode": "value",
+        "graphMode": "none",
+        "orientation": "auto",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "interval": "15s",
+          "expr": "studify_last_backup_available{environment=\"$environment\",service=\"node\"} and on (job, instance, environment) (node_textfile_scrape_error{environment=\"$environment\",service=\"node\"} == 0)",
+          "legendFormat": "Бэкап"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "interval": "15s",
+          "expr": "studify_last_verified_restore_available{environment=\"$environment\",service=\"node\"} and on (job, instance, environment) (node_textfile_scrape_error{environment=\"$environment\",service=\"node\"} == 0)",
+          "legendFormat": "Проверено восстановление"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Соединения пула Go",
+      "description": "Текущее состояние пула API, соединений на экземпляр. Максимум 0 в database/sql означает отсутствие настроенного ограничения.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "interval": "15s",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Нет данных",
+          "mappings": [],
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "interval": "15s",
+          "expr": "go_sql_open_connections{environment=\"$environment\",service=\"api\",db_name=\"studify\"}",
+          "legendFormat": "Открыто · {{instance}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "interval": "15s",
+          "expr": "go_sql_in_use_connections{environment=\"$environment\",service=\"api\",db_name=\"studify\"}",
+          "legendFormat": "Занято · {{instance}}"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "interval": "15s",
+          "expr": "go_sql_idle_connections{environment=\"$environment\",service=\"api\",db_name=\"studify\"}",
+          "legendFormat": "Свободно · {{instance}}"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "interval": "15s",
+          "expr": "go_sql_max_open_connections{environment=\"$environment\",service=\"api\",db_name=\"studify\"}",
+          "legendFormat": "Лимит · {{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Соединения PostgreSQL",
+      "description": "Все сеансы, подключённые к базе studify (pg_stat_database.numbackends), включая простаивающие. Это не число выполняющихся запросов.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 8
+      },
+      "interval": "15s",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Нет данных",
+          "mappings": [],
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "interval": "15s",
+          "expr": "pg_stat_database_numbackends{environment=\"$environment\",service=\"postgres\",datname=\"studify\"}",
+          "legendFormat": "Подключено · {{datname}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Частота ожидания соединения",
+      "description": "Сколько раз в секунду API не удавалось получить соединение сразу. Скользящее окно $__rate_interval.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "interval": "15s",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "noValue": "Нет данных",
+          "mappings": [],
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "interval": "15s",
+          "expr": "rate(go_sql_wait_count_total{environment=\"$environment\",service=\"api\",db_name=\"studify\"}[$__rate_interval])",
+          "legendFormat": "Ожидания/с · {{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Суммарное время ожидания пула / с",
+      "description": "Прирост суммы времени, проведённого запросами в ожидании соединения, на секунду (не средняя задержка одного запроса); параллельные ожидания складываются. Окно $__rate_interval.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 13,
+        "w": 12,
+        "h": 8
+      },
+      "interval": "15s",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: с/с",
+          "noValue": "Нет данных",
+          "mappings": [],
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "interval": "15s",
+          "expr": "rate(go_sql_wait_duration_seconds_total{environment=\"$environment\",service=\"api\",db_name=\"studify\"}[$__rate_interval])",
+          "legendFormat": "Время/с · {{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Блокировки по режиму",
+      "description": "Число записей pg_locks для базы studify, по режиму блокировки. Это не обязательно ожидающие блокировки.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "interval": "15s",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Нет данных",
+          "mappings": [],
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "interval": "15s",
+          "expr": "sum by (mode) (pg_locks_count{environment=\"$environment\",service=\"postgres\",datname=\"studify\"})",
+          "legendFormat": "{{mode}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Взаимоблокировки",
+      "description": "Оценка количества за скользящее окно $__rate_interval; increase() учитывает сбросы и может вернуть дробное значение.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "interval": "15s",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "Нет данных",
+          "mappings": [],
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "interval": "15s",
+          "expr": "increase(pg_stat_database_deadlocks{environment=\"$environment\",service=\"postgres\",datname=\"studify\"}[$__rate_interval])",
+          "legendFormat": "Взаимоблокировки · {{datname}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Размер базы",
+      "description": "Размер базы studify, измеренный postgres-exporter; не свободное место файловой системы.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 12,
+        "h": 8
+      },
+      "interval": "15s",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "noValue": "Нет данных",
+          "mappings": [],
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "interval": "15s",
+          "expr": "pg_database_size_bytes{environment=\"$environment\",service=\"postgres\",datname=\"studify\"}",
+          "legendFormat": "{{datname}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Возраст копии и проверенного восстановления",
+      "description": "Время с момента успешного бэкапа и успешной проверки содержимого после восстановления. Если отметки нет или сбор textfile неисправен, на графике пропуск.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 29,
+        "w": 12,
+        "h": 8
+      },
+      "interval": "15s",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Нет данных",
+          "mappings": [],
+          "color": {
+            "mode": "palette-classic"
+          },
+          "min": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "interval": "15s",
+          "expr": "(time() - studify_last_backup_timestamp_seconds{environment=\"$environment\",service=\"node\"}) and on (job, instance, environment) (studify_last_backup_available{environment=\"$environment\",service=\"node\"} == 1) and on (job, instance, environment) (node_textfile_scrape_error{environment=\"$environment\",service=\"node\"} == 0)",
+          "legendFormat": "Бэкап"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "interval": "15s",
+          "expr": "(time() - studify_last_verified_restore_timestamp_seconds{environment=\"$environment\",service=\"node\"}) and on (job, instance, environment) (studify_last_verified_restore_available{environment=\"$environment\",service=\"node\"} == 1) and on (job, instance, environment) (node_textfile_scrape_error{environment=\"$environment\",service=\"node\"} == 0)",
+          "legendFormat": "Проверено восстановление"
+        }
+      ]
+    }
+  ]
+}

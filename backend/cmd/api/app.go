@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -82,11 +83,12 @@ type Metrics struct {
 }
 
 func run() error {
+	mode := config.Config{Env: os.Getenv("ENV")}
+	slog.SetDefault(newLogger(os.Stdout, mode.IsProduction()))
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
-	initLogger(cfg.IsProduction())
 	reg, m := initPrometheus()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -137,7 +139,7 @@ func newApplication(ctx context.Context, cfg *config.Config, reg *prometheus.Reg
 	if err != nil {
 		return nil, err
 	}
-	reg.MustRegister(newQueueMetrics(db))
+	reg.MustRegister(collectors.NewDBStatsCollector(db, "studify"))
 
 	// Services
 	mailer := mail.NewMailer(cfg.SMTPAddr, cfg.MailFrom, cfg.SMTPUsername, cfg.SMTPPassword)
@@ -156,6 +158,7 @@ func newApplication(ctx context.Context, cfg *config.Config, reg *prometheus.Reg
 	authService := auth.NewService(db, tokenManager, cookiesService, emailConfirmService, sessionService, cfg)
 	taskService := task.NewService(db)
 	subjectService := subject.NewService(db)
+	reg.MustRegister(newQueueMetrics(db, mailService.ActiveJob, subjectService.ActiveJob))
 	sharedProjectService := sharedproject.NewService(db)
 
 	// Handlers
@@ -243,21 +246,42 @@ func openDB(ctx context.Context, cfg *config.Config) (*sql.DB, error) {
 	}
 }
 
-func initLogger(production bool) {
+const (
+	keyEnvironment = "environment"
+	keyService     = "service"
+	keyRelease     = "release"
+)
+
+func newLogger(out io.Writer, production bool) *slog.Logger {
 	var h slog.Handler
 
 	if production {
-		h = slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		h = slog.NewJSONHandler(out, &slog.HandlerOptions{
 			Level: slog.LevelInfo,
 		})
 	} else {
-		h = tint.NewTextHandler(os.Stdout, &tint.Options{
+		h = tint.NewTextHandler(out, &tint.Options{
 			Level:      slog.LevelDebug,
 			TimeFormat: time.Kitchen,
 		})
 	}
 
-	slog.SetDefault(slog.New(slogctx.NewHandler(h, nil)))
+	env := os.Getenv("STUDIFY_ENVIRONMENT")
+	if env == "" {
+		env = "dev"
+		if production {
+			env = "production"
+		}
+	}
+	release := os.Getenv("STUDIFY_RELEASE")
+	if release == "" {
+		release = "unknown"
+	}
+	return slog.New(slogctx.NewHandler(h, nil)).With(
+		slog.String(keyEnvironment, env),
+		slog.String(keyService, "api"),
+		slog.String(keyRelease, release),
+	)
 }
 
 func initPrometheus() (*prometheus.Registry, *Metrics) {

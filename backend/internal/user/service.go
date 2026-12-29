@@ -185,7 +185,7 @@ func (s *Service) UploadAvatar(ctx context.Context, rc io.Reader, userID int64) 
 	if err != nil {
 		if rmErr := os.Remove(filepath.Join(avatarsDir, filename)); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
 			slog.ErrorContext(ctx, "failed to delete orphaned avatar file",
-				util.AttrAnyError(rmErr),
+				util.AttrError(rmErr),
 				util.AttrUserID(userID),
 			)
 		}
@@ -196,13 +196,11 @@ func (s *Service) UploadAvatar(ctx context.Context, rc io.Reader, userID int64) 
 		path, ok := avatarFilePath(*oldURL)
 		if !ok {
 			slog.ErrorContext(ctx, "unexpected avatar url",
-				util.AttrURL(*oldURL),
 				util.AttrUserID(userID),
 			)
 		} else if rmErr := os.Remove(path); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
 			slog.ErrorContext(ctx, "failed to delete previous avatar file",
-				util.AttrAnyError(rmErr),
-				util.AttrPath(path),
+				util.AttrError(rmErr),
 				util.AttrUserID(userID),
 			)
 		}
@@ -221,13 +219,11 @@ func (s *Service) DeleteAvatar(ctx context.Context, userID int64) error {
 		path, ok := avatarFilePath(*oldURL)
 		if !ok {
 			slog.ErrorContext(ctx, "unexpected avatar url",
-				util.AttrURL(*oldURL),
 				util.AttrUserID(userID),
 			)
 		} else if rmErr := os.Remove(path); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) {
 			slog.ErrorContext(ctx, "failed to delete avatar file",
-				util.AttrAnyError(rmErr),
-				util.AttrPath(path),
+				util.AttrError(rmErr),
 				util.AttrUserID(userID),
 			)
 		}

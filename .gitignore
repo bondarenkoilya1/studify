@@ -11,3 +11,6 @@ ai
 future_ci.yaml
 .env.staging
 .env.staging.*
+
+# Staging node_exporter textfiles
+deploy/staging/.metrics/

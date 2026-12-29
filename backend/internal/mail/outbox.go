@@ -101,6 +101,9 @@ func (s *Service) deliverNext(ctx context.Context, recordDelivery func(string)) 
 		return false, fmt.Errorf("lease queued email: %w", err)
 	}
 
+	s.active.Store(&id)
+	defer s.active.Store(nil)
+
 	data, err := s.box.Open(nil, nil, payload, nil)
 	var mail message
 	if err != nil || json.Unmarshal(data, &mail) != nil {

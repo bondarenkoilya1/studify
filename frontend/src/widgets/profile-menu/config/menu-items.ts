@@ -17,7 +17,7 @@ export const profileMenuItems = [
     icon: Laptop,
   },
   {
-    label: "Общие предметы",
+    label: "Ссылки и материалы",
     to: "/share",
     icon: Library,
   },

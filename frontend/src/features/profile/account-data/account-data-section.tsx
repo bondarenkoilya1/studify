@@ -73,7 +73,8 @@ export function AccountDataSection({ userId }: { userId: number }) {
         <h3 className="font-semibold">Удаление аккаунта</h3>
         <p className="text-sm text-muted-foreground">
           Предметы, задачи, вложения и напоминания будут удалены. Все активные
-          сеансы завершатся.
+          сеансы завершатся. Резервные копии могут хранить удалённые данные до
+          окончания своего срока хранения.
         </p>
         <Button
           type="button"

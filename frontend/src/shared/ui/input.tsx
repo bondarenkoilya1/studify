@@ -7,8 +7,8 @@ const variants = {
 } as const;
 
 const sizes = {
-  medium: "min-h-10 rounded-lg px-3 py-2 text-sm",
-  large: "min-h-12 rounded-xl px-4 py-3 text-base",
+  medium: "min-h-11 rounded-lg px-3 py-2 text-base sm:min-h-10 sm:text-sm",
+  large: "min-h-12 rounded-xl px-4 py-3 text-base sm:min-h-12 sm:text-base",
 } as const;
 
 type InputSize = keyof typeof sizes | "lg";

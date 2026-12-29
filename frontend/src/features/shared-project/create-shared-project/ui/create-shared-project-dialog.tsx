@@ -45,6 +45,7 @@ export function CreateSharedProjectDialog({
     form.formState.errors.url?.type === "duplicate"
       ? ownProjects.find((item) => item.url === url && item.id !== project?.id)
       : undefined;
+  const isPublic = form.watch("is_public");
   const useProfileName = form.watch("use_profile_name");
   const useProfileAvatar = form.watch("use_profile_avatar");
   const author = useProfileName
@@ -59,10 +60,10 @@ export function CreateSharedProjectDialog({
 
       <DialogHeader>
         <DialogTitle>
-          {project ? "Редактирование общего предмета" : "Создать общий предмет"}
+          {project ? "Редактировать ссылку" : "Добавить ссылку"}
         </DialogTitle>
         <DialogDescription>
-          Сохраните ссылку для себя или опубликуйте её в каталоге.
+          Сохраните ссылку для себя или поделитесь ей с пользователями Studify.
         </DialogDescription>
       </DialogHeader>
 
@@ -177,8 +178,8 @@ export function CreateSharedProjectDialog({
                   </div>
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {useProfileName
-                      ? "Другие пользователи увидят часть вашего адреса до знака @ при публикации."
-                      : "Можно оставить имя «Студент» или указать псевдоним."}
+                      ? "При публикации будет видна часть вашего адреса до знака @."
+                      : "Оставьте имя «Студент» или укажите псевдоним, чтобы не раскрывать адрес."}
                   </p>
                 </div>
               </label>
@@ -247,8 +248,8 @@ export function CreateSharedProjectDialog({
                   <p className="mt-0.5 text-xs text-muted-foreground">
                     {form.hasProfileAvatar
                       ? useProfileAvatar
-                        ? "Текущая фотография из профиля будет прикреплена к предмету"
-                        : "Аватарка профиля не будет прикреплена"
+                        ? "Адрес текущей фотографии станет доступен другим при публикации."
+                        : "Можно не добавлять фото или указать другой адрес."
                       : "В вашем профиле ещё не установлена аватарка"}
                   </p>
                 </div>
@@ -276,8 +277,8 @@ export function CreateSharedProjectDialog({
                       </FormError>
                     )}
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Внешние изображения загружаются только по нажатию и только
-                      по HTTPS.
+                      Внешние HTTPS-изображения загружаются только по нажатию.
+                      Тогда внешний сервис может получить IP пользователя.
                     </p>
                   </FormField>
                 </div>
@@ -285,22 +286,48 @@ export function CreateSharedProjectDialog({
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4">
-            <input
-              type="checkbox"
-              className="mt-1 size-4 accent-primary"
-              {...form.register("is_public")}
-            />
-            <span>
-              <span className="block text-sm font-medium">
+          <div className="space-y-2 rounded-xl border border-border p-4">
+            <label
+              htmlFor="shared-project-public"
+              className="flex min-h-11 cursor-pointer items-center gap-3"
+            >
+              <input
+                id="shared-project-public"
+                type="checkbox"
+                className="size-4 shrink-0 accent-primary"
+                aria-describedby="shared-project-audience shared-project-public-preview"
+                {...form.register("is_public")}
+              />
+              <span className="text-sm font-medium">
                 Опубликовать в каталоге
               </span>
-              <span className="block text-sm wrap-anywhere text-muted-foreground">
-                Другие пользователи увидят ссылку и имя «{author || "…"}»
-                {hasAvatar ? ", а также адрес аватара." : "."}
-              </span>
-            </span>
-          </label>
+            </label>
+            <p
+              id="shared-project-audience"
+              className="text-sm text-muted-foreground"
+            >
+              Каталог доступен пользователям, которые вошли в Studify.
+            </p>
+            <p
+              id="shared-project-public-preview"
+              className="text-sm wrap-anywhere text-muted-foreground"
+            >
+              {isPublic ? (
+                <>
+                  После сохранения им будут видны название, ссылка и имя «
+                  {author || "…"}»{hasAvatar ? ", а также адрес аватара." : "."}
+                </>
+              ) : (
+                "После сохранения эта ссылка и данные автора будут доступны только вам."
+              )}
+            </p>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Чтобы скрыть свою публикацию, снимите эту отметку в
+              редактировании. Копии ссылки у других пользователей при этом не
+              удаляются. Делитесь только материалами, которые вы вправе
+              публиковать.
+            </p>
+          </div>
 
           <DialogFooter>
             <Button
@@ -315,7 +342,7 @@ export function CreateSharedProjectDialog({
                 ? "Сохраняем…"
                 : project
                   ? "Сохранить изменения"
-                  : "Создать общий предмет"}
+                  : "Сохранить ссылку"}
             </Button>
           </DialogFooter>
         </form>

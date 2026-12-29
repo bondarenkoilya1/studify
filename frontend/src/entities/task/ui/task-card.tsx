@@ -1,13 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { formatStudyDate } from "@/shared/lib/study-date";
-import { Calendar, ChevronDown, Clock, Flag } from "lucide-react";
+import {
+  AlertCircle,
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  Circle,
+  Clock,
+  Flag,
+  Timer,
+} from "lucide-react";
 import type { Task } from "@/shared/api";
+import { cn } from "@/shared/lib/cn";
+import { taskTiming, TASK_TIMING } from "../model/task-timing";
 import { formatTaskDeadline } from "../model/dates";
 import {
   DIFFICULTY_LABELS,
   PRIORITY_CHIP,
   PRIORITY_LABELS,
   STATUS_CONFIG,
+  TYPE_LABELS,
 } from "../model/presentation";
 
 interface TaskCardProps {
@@ -29,6 +41,17 @@ export function TaskCard({
 
   const status = STATUS_CONFIG[task.status];
   const isDone = task.status === "completed";
+  const timing = taskTiming(task);
+  const tone = TASK_TIMING[timing];
+  const TimingIcon = isDone
+    ? CheckCircle2
+    : timing === "overdue" || timing === "missed"
+      ? AlertCircle
+      : timing === "today"
+        ? Timer
+        : timing === "planned"
+          ? Calendar
+          : Circle;
 
   const deadline = formatTaskDeadline(task);
 
@@ -41,21 +64,54 @@ export function TaskCard({
       ref={cardRef}
       tabIndex={highlighted ? -1 : undefined}
       aria-labelledby={`task-heading-${task.id}`}
-      className={`rounded-2xl border bg-card p-4 sm:p-5
-        ${highlighted ? "outline-2 outline-offset-2 outline-ring" : ""}`}
+      className={cn(
+        "bg-card px-4 py-4 sm:px-5 sm:py-5 border-b border-[#e5e5e7] last:border-b-0 dark:border-border shadow-none",
+        isDone && "bg-[#fafafa] dark:bg-card",
+        highlighted && "outline-2 -outline-offset-2 outline-ring",
+      )}
+      data-task-timing={timing}
     >
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span
+          data-timing-label
+          className={cn(
+            "inline-flex items-center gap-1.5 text-xs font-semibold",
+            tone.badge,
+          )}
+        >
+          <TimingIcon className="size-3.5 shrink-0" aria-hidden="true" />
+          {tone.label}
+        </span>
+        {!isDone && (
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground",
+            )}
+          >
+            <span
+              className={cn(
+                "size-1.5 rounded-full",
+                task.status === "ongoing" ? "bg-[#0071e3]" : "bg-neutral-400",
+              )}
+              aria-hidden="true"
+            />
+            {status.label}
+          </span>
+        )}
+        <span className="text-xs font-medium text-muted-foreground">
+          {TYPE_LABELS[task.type]}
+        </span>
+      </div>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3
           id={`task-heading-${task.id}`}
-          className={`min-w-0 text-base font-semibold leading-snug wrap-anywhere
-          ${isDone ? "text-muted-foreground line-through" : "text-foreground"}`}
+          className={`min-w-0 text-[18px] font-semibold tracking-[-0.025em] leading-snug wrap-anywhere
+          ${isDone ? "text-muted-foreground line-through decoration-current" : "text-foreground"}`}
         >
           {task.name}
         </h3>
         {priorityChip && (
-          <span
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ${priorityChip.bg} ${priorityChip.text}`}
-          >
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
             <Flag className="size-3 shrink-0" aria-hidden="true" />
             {PRIORITY_LABELS[task.priority]}
           </span>
@@ -69,43 +125,43 @@ export function TaskCard({
         />
       )}
 
-      {scheduled && (
-        <p className="mt-2.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-          <Calendar className="size-3.5 shrink-0" aria-hidden="true" />
-          План:{" "}
-          {formatStudyDate(
-            scheduled,
-            task.scheduled_date ? "d MMMM" : "d MMMM, HH:mm",
-          )}
-        </p>
-      )}
-
-      {deadline && (
-        <p
-          className={`
-            mt-2.5
-            text-[13px] font-medium
-            ${
-              isDone
-                ? "text-muted-foreground"
-                : deadline.urgent
-                  ? "text-destructive"
-                  : "text-foreground"
-            }
-          `}
-        >
-          {deadline.text}
-        </p>
-      )}
-
-      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        {!children && task.status !== "not_completed" && (
-          <span className={`flex items-center gap-1.5 ${status.text}`}>
-            <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
-            {status.label}
-          </span>
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+        {scheduled && (
+          <p className="inline-flex max-w-full items-center gap-1.5 text-muted-foreground">
+            <Calendar className="size-3.5 shrink-0" aria-hidden="true" />
+            План:{" "}
+            {formatStudyDate(
+              scheduled,
+              task.scheduled_date ? "d MMMM" : "d MMMM, HH:mm",
+            )}
+          </p>
         )}
 
+        {deadline && (
+          <p
+            className={cn(
+              "inline-flex max-w-full items-center gap-1.5 font-medium",
+              isDone
+                ? "text-muted-foreground"
+                : deadline.overdue
+                  ? TASK_TIMING.overdue.badge
+                  : deadline.urgent
+                    ? TASK_TIMING.today.badge
+                    : "text-muted-foreground",
+            )}
+          >
+            <Flag aria-hidden="true" className="size-3.5 shrink-0" />
+            {deadline.text}
+          </p>
+        )}
+        {!scheduled && !deadline && (
+          <span className="text-xs text-muted-foreground">
+            День работы и срок не назначены
+          </span>
+        )}
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span>
           Сложность {DIFFICULTY_LABELS[task.difficulty].toLowerCase()}
         </span>

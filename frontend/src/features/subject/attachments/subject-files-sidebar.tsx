@@ -62,7 +62,7 @@ export function SubjectFilesSidebar({
       aria-labelledby="subject-attachments"
       className="w-full shrink-0 lg:w-72"
     >
-      <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+      <div className="rounded-[18px] bg-card p-5 shadow-none">
         <h2
           id="subject-attachments"
           className="text-base font-semibold tracking-tight text-foreground"
@@ -82,9 +82,8 @@ export function SubjectFilesSidebar({
                 file.content_type.startsWith("text/plain") ||
                 file.name.toLowerCase().endsWith(".txt");
               const Icon = isText ? FileText : FileIcon;
-              const iconClass = isText
-                ? "bg-blue-50 text-blue-500"
-                : "bg-red-50 text-red-500";
+              const iconClass =
+                "bg-[#f5f5f7] text-muted-foreground dark:bg-muted";
 
               return (
                 <li
@@ -120,7 +119,7 @@ export function SubjectFilesSidebar({
                     aria-label={`Удалить файл «${file.name}»`}
                     onClick={() => setSelectedFile(file)}
                     disabled={remove.isPending}
-                    className="mr-1 size-10 shrink-0 text-muted-foreground hover:text-destructive"
+                    className="mr-1 size-11 shrink-0 text-muted-foreground hover:text-destructive"
                   >
                     <Trash2 aria-hidden="true" />
                   </Button>
@@ -157,7 +156,7 @@ function AttachmentQuota() {
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="lg"
           disabled={quota.isFetching}
           onClick={() => void quota.refetch()}
         >

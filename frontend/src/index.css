@@ -6,30 +6,31 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  --color-studify-canvas: #f5f9ff;
-  --color-studify-wash: #eaf3ff;
+  --color-studify-canvas: #f5f5f7;
+  --color-studify-wash: #f0f0f2;
   --color-studify-surface: #ffffff;
-  --color-studify-field: #f8fbff;
-  --color-studify-border: #bfd4f5;
-  --color-studify-text: #10213b;
-  --color-studify-muted: #60718a;
+  --color-studify-field: #f7f7f8;
+  --color-studify-border: #d9d9de;
+  --color-studify-text: #1d1d1f;
+  --color-studify-muted: #6e6e73;
 
-  --color-studify-primary: #1677ff;
-  --color-studify-hover: #0866df;
-  --color-studify-active: #0759c2;
+  --color-studify-primary: #0066cc;
+  --color-studify-hover: #005bb8;
+  --color-studify-active: #0056ad;
 
   /* Disabled */
-  --color-studify-disabled: #c7d7ef;
-  --color-studify-disabled-surface: #f3f7fd;
-  --color-studify-disabled-text: #9aa9bf;
+  --color-studify-disabled: #d7d7db;
+  --color-studify-disabled-surface: #f2f2f4;
+  --color-studify-disabled-text: #8e8e93;
 
-  --color-studify-focus: #8dbdff;
-  --color-studify-shadow: #7da9e8;
+  --color-studify-focus: #0066cc;
+  --color-studify-shadow: #b7b7bf;
 }
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: "Geist Variable", sans-serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Geist Variable", "Segoe UI", sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -73,24 +74,24 @@
 
 :root {
   --overlay: oklch(0.145 0 0 / 48%);
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: var(--color-studify-canvas);
+  --foreground: var(--color-studify-text);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: var(--color-studify-text);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
+  --popover-foreground: var(--color-studify-text);
+  --primary: var(--color-studify-primary);
+  --primary-foreground: #ffffff;
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: var(--color-studify-muted);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --destructive: #b91c1c;
+  --border: #dedee2;
+  --input: #86868b;
+  --ring: var(--color-studify-focus);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -99,12 +100,12 @@
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-ring: var(--ring);
 }
 
 .dark {
@@ -143,14 +144,14 @@
 }
 
 @utility form-surface {
-  @apply rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-sm;
+  @apply rounded-2xl border border-border bg-card p-5 text-card-foreground;
   @variant sm {
     @apply p-8;
   }
 }
 
 @utility form-control {
-  @apply w-full min-w-0 rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-60;
+  @apply w-full min-h-11 min-w-0 rounded-xl border border-input bg-background px-3 py-2 text-base text-foreground outline-none transition-[background-color,border-color] sm:min-h-10 sm:text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studify-active aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-60;
 }
 
 @layer base {
@@ -166,286 +167,40 @@
 }
 
 @layer components {
+  /* FullCalendar v7 themes use their own generated class names and palette.
+     Keep all overrides scoped to Studify's calendar instead of styling
+     deprecated v6 .fc-daygrid-* classes or unrelated application controls. */
   .exam-calendar {
-    --fc-border-color: rgba(63, 63, 70, 0.105);
-    --fc-page-bg-color: transparent;
-    --fc-neutral-bg-color: rgba(244, 244, 245, 0.42);
-    --fc-today-bg-color: rgba(255, 59, 48, 0.025);
-  }
-
-  .exam-calendar .fc {
-    min-height: 620px;
+    --fc-classic-background: var(--color-studify-surface);
+    --fc-classic-foreground: var(--color-studify-text);
+    --fc-classic-border: var(--border);
+    --fc-classic-strong-border: var(--color-studify-border);
+    --fc-classic-faint: var(--color-studify-field);
+    --fc-classic-muted: var(--color-studify-wash);
+    --fc-classic-muted-foreground: var(--color-studify-muted);
+    --fc-classic-faint-foreground: var(--color-studify-muted);
+    --fc-classic-primary: var(--color-studify-active);
+    --fc-classic-today: var(--color-studify-wash);
+    --fc-classic-now: var(--color-studify-active);
+    --fc-classic-button: var(--color-studify-active);
+    --fc-classic-button-border: var(--color-studify-active);
+    --fc-classic-button-strong: var(--color-studify-hover);
+    --fc-classic-button-strong-border: var(--color-studify-hover);
+    --fc-classic-button-outline: var(--color-studify-border);
     font-family: var(--font-sans);
   }
 
-  .exam-calendar {
-    border: 0;
-    border-radius: 18px;
-    box-shadow:
-      0 1px 2px rgba(24, 24, 27, 0.025),
-      0 12px 36px rgba(24, 24, 27, 0.045);
+  .exam-calendar .exam-desktop a[href]:focus-visible,
+  .exam-calendar .exam-desktop button:focus-visible {
+    outline: 2px solid var(--color-studify-active);
+    outline-offset: -2px;
   }
 
-  .exam-calendar .fc-scrollgrid,
-  .exam-calendar .fc td,
-  .exam-calendar .fc th,
-  .exam-calendar .fc-theme-standard td,
-  .exam-calendar .fc-theme-standard th {
-    border-color: var(--fc-border-color) !important;
-    border-style: solid;
+  .exam-calendar .exam-desktop [role="columnheader"] {
+    background: var(--color-studify-field);
   }
 
-  .exam-calendar .fc-scrollgrid {
-    border-width: 0;
-  }
-
-  .exam-calendar .fc-timegrid-slot,
-  .exam-calendar .fc-timegrid-slot-lane,
-  .exam-calendar .fc-timegrid-col,
-  .exam-calendar .fc-timegrid-axis,
-  .exam-calendar .fc-timegrid-col-frame,
-  .exam-calendar .fc-timegrid-body td,
-  .exam-calendar .fc-timegrid-body th {
-    border-color: var(--fc-border-color) !important;
-  }
-
-  .exam-calendar .fc-timegrid-slot,
-  .exam-calendar .fc-timegrid-slot-lane,
-  .exam-calendar .fc-timegrid-col,
-  .exam-calendar .fc-timegrid-col-frame,
-  .exam-calendar .fc-timegrid-axis,
-  .exam-calendar .fc-theme-standard td,
-  .exam-calendar .fc-theme-standard th {
-    border-style: solid;
-  }
-
-  .exam-calendar .fc-timegrid-slot-minor {
-    border-top-style: solid !important;
-    border-top-color: rgba(63, 63, 70, 0.055) !important;
-  }
-
-  .exam-calendar .fc-timegrid-slot-minor td,
-  .exam-calendar .fc-timegrid-slot-major td {
-    border-right-width: 1px;
-  }
-
-  .exam-calendar .fc-timegrid-axis {
-    border-right-width: 1px;
-  }
-
-  .exam-calendar .fc-col-header th,
-  .exam-calendar .fc-scrollgrid-section-header th {
-    border-right-width: 1px;
-  }
-
-  .exam-calendar .fc-daygrid-day,
-  .exam-calendar .fc-daygrid-day-frame {
-    border-color: var(--fc-border-color) !important;
-  }
-
-  .exam-calendar .fc-timegrid-col {
-    min-width: 130px;
-  }
-
-  .exam-calendar .fc-timegrid-cols table,
-  .exam-calendar .fc-timegrid-body table {
-    border-collapse: separate;
-    border-spacing: 0;
-  }
-
-  .exam-calendar .fc-col-header {
-    background: rgba(250, 250, 250, 0.72);
-  }
-
-  .exam-calendar .fc-col-header-cell {
-    height: 58px;
-    vertical-align: middle;
-  }
-
-  .exam-calendar .fc-col-header-cell-cushion {
-    color: #71717a;
-    font-size: 11px;
-    font-weight: 500;
-    text-decoration: none;
-  }
-
-  .exam-calendar .fc-daygrid-day-frame {
-    min-height: 118px;
-  }
-
-  .exam-calendar .fc-daygrid-day-number {
-    min-width: 28px;
-    margin: 7px 8px 0 0;
-    border-radius: 999px;
-    color: #52525b;
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 28px;
-    text-align: center;
-    text-decoration: none;
-  }
-
-  .exam-calendar .fc-day-today .fc-daygrid-day-number {
-    background: #ff3b30;
-    color: white;
-  }
-
-  .exam-calendar
-    [role="cell"][aria-current="date"]
-    > [role="presentation"]
-    > [aria-hidden="true"] {
-    display: flex;
-    width: 28px;
-    height: 28px;
-    margin: 7px 8px 0 auto;
-    align-items: center;
-    justify-content: center;
-    border-radius: 999px;
-    background: #ff3b30;
-    color: #fff;
-    font-size: 12px;
-    font-weight: 600;
-    line-height: 28px;
-  }
-
-  .exam-calendar .fc-daygrid-event {
-    margin: 2px 6px;
-    border-width: 0 0 0 3px;
-    border-style: solid;
-    border-radius: 5px;
-    box-shadow: none;
-  }
-
-  .exam-calendar .fc-h-event {
-    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
-  }
-
-  .exam-calendar .fc-event-main {
-    color: #18181b;
-  }
-
-  .exam-calendar .fc-event:hover {
-    filter: brightness(0.985);
-  }
-
-  .exam-calendar .fc-more-link {
-    color: #71717a;
-    font-size: 11px;
-    font-weight: 600;
-  }
-
-  .exam-calendar .fc-list {
-    border: 0;
-  }
-
-  .exam-calendar .fc-list-day-cushion {
-    background: transparent;
-    padding: 22px 12px 8px;
-    color: #27272a;
-    font-size: 14px;
-    font-weight: 650;
-    border: 0;
-  }
-
-  .exam-calendar .fc-list-day-side {
-    display: none;
-  }
-
-  .exam-calendar .fc-list-table {
-    border-spacing: 0;
-  }
-
-  .exam-calendar .fc-list-event td {
-    padding-block: 9px;
-  }
-
-  .exam-calendar .fc-list-event:hover td {
-    background: rgba(244, 244, 245, 0.72);
-  }
-
-  .exam-calendar .fc-list-event-dot {
-    border-width: 5px;
-  }
-
-  .exam-calendar .fc-timegrid-axis-cushion,
-  .exam-calendar .fc-timegrid-slot-label-cushion {
-    color: #71717a;
-  }
-
-  .exam-calendar .fc-timegrid-slot {
-    height: 52px;
-  }
-
-  .exam-calendar .fc-timegrid-col {
-    min-width: 130px;
-  }
-
-  .exam-calendar .fc-timegrid-event {
-    border-radius: 7px;
-    border-width: 0 0 0 3px;
-    box-shadow: 0 1px 3px rgba(24, 24, 27, 0.06);
-  }
-
-  .exam-calendar .fc-timegrid-event .fc-event-main {
-    padding: 3px 4px;
-  }
-
-  .exam-calendar .fc-timegrid-axis {
-    width: 58px;
-  }
-
-  .exam-calendar [role="columnheader"][data-date],
-  .exam-calendar [role="cell"][data-date],
-  .exam-calendar [role="rowheader"] {
-    border-right: 1px solid var(--fc-border-color) !important;
-  }
-
-  .exam-calendar [role="row"] {
-    border-bottom: 1px solid var(--fc-border-color) !important;
-  }
-
-  .exam-calendar [role="cell"][data-date] {
-    border-top: 1px solid var(--fc-border-color) !important;
-  }
-
-  .exam-calendar [role="list"] {
-    border: 0 !important;
-  }
-
-  .exam-calendar [role="listitem"] {
-    border: 0 !important;
-  }
-
-  .exam-calendar [role="list"] [role="listitem"] {
-    margin: 4px 10px;
-  }
-
-  .exam-calendar [role="list"] [role="listitem"] [role="button"] {
-    min-height: 44px;
-    margin: 2px 0;
-    border-radius: 10px;
-    padding: 5px 8px;
-  }
-
-  .exam-calendar [role="list"] [role="listitem"] [role="button"]:hover {
-    background: rgba(244, 244, 245, 0.72);
-  }
-
-  .exam-calendar [data-date]:not([role]) > div:nth-child(2) {
-    display: none;
-  }
-
-  @media (max-width: 640px) {
-    .exam-calendar .fc {
-      min-height: 560px;
-    }
-
-    .exam-calendar .fc-daygrid-day-frame {
-      min-height: 82px;
-    }
-
-    .exam-calendar .fc-daygrid-event {
-      margin-inline: 2px;
-    }
+  .exam-calendar .exam-desktop [role="cell"][aria-current="date"] {
+    box-shadow: inset 0 0 0 1px var(--color-studify-primary);
   }
 }

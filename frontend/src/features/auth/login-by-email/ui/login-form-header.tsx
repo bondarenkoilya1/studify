@@ -6,7 +6,7 @@ type LoginFormHeaderProps = {
 export function LoginFormHeader({ title, description }: LoginFormHeaderProps) {
   return (
     <div className="mb-7 flex flex-col items-center sm:mb-9">
-      <h1 className="text-center text-3xl font-light tracking-[-0.03em] sm:text-4xl">
+      <h1 className="text-center text-3xl font-semibold tracking-[-0.04em] sm:text-4xl">
         {title}
       </h1>
 

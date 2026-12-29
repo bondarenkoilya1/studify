@@ -45,6 +45,7 @@ import type {
 import type {
   BadRequestResponse,
   ConflictResponse,
+  GetReminderParams,
   InternalErrorResponse,
   NotFoundResponse,
   ReminderState,
@@ -76,8 +77,24 @@ const withQueryKey = <T extends object, K>(
   return result;
 };
 
-export const getGetReminderUrl = (target: ReminderTarget, id: number) => {
-  return `/api/reminders/${target}/${id}`;
+export const getGetReminderUrl = (
+  target: ReminderTarget,
+  id: number,
+  params?: GetReminderParams,
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/api/reminders/${target}/${id}?${stringifiedParams}`
+    : `/api/reminders/${target}/${id}`;
 };
 
 /**
@@ -86,16 +103,24 @@ export const getGetReminderUrl = (target: ReminderTarget, id: number) => {
 export const getReminder = async (
   target: ReminderTarget,
   id: number,
+  params?: GetReminderParams,
   options?: Parameters<typeof fetcher>[1],
 ): Promise<ReminderState> => {
-  return fetcher<ReminderState>(getGetReminderUrl(target, id), {
+  return fetcher<ReminderState>(getGetReminderUrl(target, id, params), {
     ...options,
     method: "GET",
   });
 };
 
-export const getGetReminderQueryKey = (target: ReminderTarget, id: number) => {
-  return [`/api/reminders/${target}/${id}`] as const;
+export const getGetReminderQueryKey = (
+  target: ReminderTarget,
+  id: number,
+  params?: GetReminderParams,
+) => {
+  return [
+    `/api/reminders/${target}/${id}`,
+    ...(params ? [params] : []),
+  ] as const;
 };
 
 export const getGetReminderQueryOptions = <
@@ -109,6 +134,7 @@ export const getGetReminderQueryOptions = <
 >(
   target: ReminderTarget,
   id: number,
+  params?: GetReminderParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getReminder>>, TError, TData>
@@ -118,10 +144,11 @@ export const getGetReminderQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getGetReminderQueryKey(target, id);
+  const queryKey =
+    queryOptions?.queryKey ?? getGetReminderQueryKey(target, id, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof getReminder>>> = () =>
-    getReminder(target, id, requestOptions);
+    getReminder(target, id, params, requestOptions);
 
   return {
     queryKey,
@@ -160,6 +187,7 @@ export function useGetReminder<
 >(
   target: ReminderTarget,
   id: number,
+  params: undefined | GetReminderParams,
   options: {
     query: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getReminder>>, TError, TData>
@@ -189,6 +217,7 @@ export function useGetReminder<
 >(
   target: ReminderTarget,
   id: number,
+  params?: GetReminderParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getReminder>>, TError, TData>
@@ -218,6 +247,7 @@ export function useGetReminder<
 >(
   target: ReminderTarget,
   id: number,
+  params?: GetReminderParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getReminder>>, TError, TData>
@@ -243,6 +273,7 @@ export function useGetReminder<
 >(
   target: ReminderTarget,
   id: number,
+  params?: GetReminderParams,
   options?: {
     query?: Partial<
       UseQueryOptions<Awaited<ReturnType<typeof getReminder>>, TError, TData>
@@ -253,7 +284,7 @@ export function useGetReminder<
 ): UseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
-  const queryOptions = getGetReminderQueryOptions(target, id, options);
+  const queryOptions = getGetReminderQueryOptions(target, id, params, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
@@ -270,10 +301,11 @@ export const invalidateGetReminder = async (
   queryClient: QueryClient,
   target: ReminderTarget,
   id: number,
+  params?: GetReminderParams,
   options?: InvalidateOptions,
 ): Promise<QueryClient> => {
   await queryClient.invalidateQueries(
-    { queryKey: getGetReminderQueryKey(target, id) },
+    { queryKey: getGetReminderQueryKey(target, id, params) },
     options,
   );
 
@@ -291,6 +323,7 @@ export const getGetReminderSuspenseQueryOptions = <
 >(
   target: ReminderTarget,
   id: number,
+  params?: GetReminderParams,
   options?: {
     query?: Partial<
       UseSuspenseQueryOptions<
@@ -304,10 +337,11 @@ export const getGetReminderSuspenseQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getGetReminderQueryKey(target, id);
+  const queryKey =
+    queryOptions?.queryKey ?? getGetReminderQueryKey(target, id, params);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof getReminder>>> = () =>
-    getReminder(target, id, requestOptions);
+    getReminder(target, id, params, requestOptions);
 
   return queryOptionsBuilder({
     queryKey,
@@ -345,6 +379,7 @@ export function useGetReminderSuspense<
 >(
   target: ReminderTarget,
   id: number,
+  params: undefined | GetReminderParams,
   options: {
     query: Partial<
       UseSuspenseQueryOptions<
@@ -370,6 +405,7 @@ export function useGetReminderSuspense<
 >(
   target: ReminderTarget,
   id: number,
+  params?: GetReminderParams,
   options?: {
     query?: Partial<
       UseSuspenseQueryOptions<
@@ -395,6 +431,7 @@ export function useGetReminderSuspense<
 >(
   target: ReminderTarget,
   id: number,
+  params?: GetReminderParams,
   options?: {
     query?: Partial<
       UseSuspenseQueryOptions<
@@ -424,6 +461,7 @@ export function useGetReminderSuspense<
 >(
   target: ReminderTarget,
   id: number,
+  params?: GetReminderParams,
   options?: {
     query?: Partial<
       UseSuspenseQueryOptions<
@@ -438,7 +476,12 @@ export function useGetReminderSuspense<
 ): UseSuspenseQueryResult<TData, TError> & {
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
-  const queryOptions = getGetReminderSuspenseQueryOptions(target, id, options);
+  const queryOptions = getGetReminderSuspenseQueryOptions(
+    target,
+    id,
+    params,
+    options,
+  );
 
   const query = useSuspenseQuery(
     queryOptions,

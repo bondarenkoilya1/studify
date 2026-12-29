@@ -1,0 +1,576 @@
+{
+  "uid": "studify-overview",
+  "title": "Studify · Обзор",
+  "tags": [
+    "Studify",
+    "D11"
+  ],
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "timepicker": {},
+  "templating": {
+    "list": [
+      {
+        "name": "environment",
+        "label": "Окружение",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "studify-prometheus"
+        },
+        "query": {
+          "qryType": 1,
+          "query": "label_values(up, environment)",
+          "refId": "PrometheusVariableQueryEditor-VariableQuery"
+        },
+        "definition": "label_values(up, environment)",
+        "refresh": 1,
+        "sort": 1,
+        "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "options": [],
+        "current": {}
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "HTTPS снаружи",
+      "description": "Независимая HTTPS-проба D11.6, не внутренний up. Пока проба не поставляет данные, показано «Нет данных».",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Нет данных",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Нет",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Да",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "textMode": "auto",
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "min(probe_success{environment=\"$environment\",job=\"studify-https\"})",
+          "legendFormat": "HTTPS",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Доступен сбор метрик API",
+      "description": "Последнее состояние опроса API Prometheus. Это не готовность обслуживать запросы.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "Нет данных",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Нет",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Да",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "textMode": "auto",
+        "graphMode": "none",
+        "colorMode": "value"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "min(up{environment=\"$environment\",service=\"api\"})",
+          "legendFormat": "Scrape",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Готовность API · доля успешных проб",
+      "description": "Ответы 2xx на внутренний /readyz среди фактически наблюдавшихся проверок, окно $__rate_interval. При отсутствии запросов доля не определяется. Остановка сбора не считается успехом.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "Нет данных",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "textMode": "auto",
+        "graphMode": "none",
+        "colorMode": "none"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "((sum(rate(studify_requests_total{environment=\"$environment\",service=\"api\",route=\"/readyz\",status=~\"2..\"}[$__rate_interval])) or (0 * sum(rate(studify_requests_total{environment=\"$environment\",service=\"api\",route=\"/readyz\"}[$__rate_interval])))) / sum(rate(studify_requests_total{environment=\"$environment\",service=\"api\",route=\"/readyz\"}[$__rate_interval]))) and on() (min(up{environment=\"$environment\",service=\"api\"}) == 1)",
+          "legendFormat": "Успешные",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Трафик приложения",
+      "description": "Запросы приложения в секунду, без healthcheck и scrape. Окно $__rate_interval. Ноль означает, что опубликованные счётчики не росли; пропуск означает отсутствие измерения.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "noValue": "Нет данных",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never",
+            "axisCenteredZero": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(sum(rate(studify_requests_total{environment=\"$environment\",service=\"api\",route!~\"/(livez|readyz|metrics)\"}[$__rate_interval]))) and on() (min(up{environment=\"$environment\",service=\"api\"}) == 1)",
+          "legendFormat": "Всего",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Ответы 4xx и 5xx",
+      "description": "Число ответов в секунду, не процент. Окно $__rate_interval. Если для статуса ещё нет ряда, ноль возможен только при наличии данных общего счётчика и рабочем сборе.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "noValue": "Нет данных",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never",
+            "axisCenteredZero": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "((sum(rate(studify_requests_total{environment=\"$environment\",service=\"api\",route!~\"/(livez|readyz|metrics)\",status=~\"4..\"}[$__rate_interval])) or (0 * sum(rate(studify_requests_total{environment=\"$environment\",service=\"api\",route!~\"/(livez|readyz|metrics)\"}[$__rate_interval]))))) and on() (min(up{environment=\"$environment\",service=\"api\"}) == 1)",
+          "legendFormat": "4xx",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "((sum(rate(studify_requests_total{environment=\"$environment\",service=\"api\",route!~\"/(livez|readyz|metrics)\",status=~\"5..\"}[$__rate_interval])) or (0 * sum(rate(studify_requests_total{environment=\"$environment\",service=\"api\",route!~\"/(livez|readyz|metrics)\"}[$__rate_interval]))))) and on() (min(up{environment=\"$environment\",service=\"api\"}) == 1)",
+          "legendFormat": "5xx",
+          "refId": "B",
+          "range": true,
+          "instant": false
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Время обработки · p50 / p95 / p99",
+      "description": "Серверная длительность HTTP в секундах по измеренным запросам приложения. Окно $__rate_interval. При отсутствии наблюдений перцентиль не определён.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Нет данных",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never",
+            "axisCenteredZero": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(histogram_quantile(0.5, sum by (le) (rate(studify_http_request_duration_seconds_bucket{environment=\"$environment\",service=\"api\",route!~\"/(livez|readyz|metrics)\"}[$__rate_interval])))) and on() (min(up{environment=\"$environment\",service=\"api\"}) == 1)",
+          "legendFormat": "p50",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(histogram_quantile(0.95, sum by (le) (rate(studify_http_request_duration_seconds_bucket{environment=\"$environment\",service=\"api\",route!~\"/(livez|readyz|metrics)\"}[$__rate_interval])))) and on() (min(up{environment=\"$environment\",service=\"api\"}) == 1)",
+          "legendFormat": "p95",
+          "refId": "B",
+          "range": true,
+          "instant": false
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(histogram_quantile(0.99, sum by (le) (rate(studify_http_request_duration_seconds_bucket{environment=\"$environment\",service=\"api\",route!~\"/(livez|readyz|metrics)\"}[$__rate_interval])))) and on() (min(up{environment=\"$environment\",service=\"api\"}) == 1)",
+          "legendFormat": "p99",
+          "refId": "C",
+          "range": true,
+          "instant": false
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Самые медленные маршруты · p95",
+      "description": "До пяти шаблонов маршрута и методов с наибольшим p95 в каждой точке. Окно $__rate_interval, секунды. Малые выборки следует интерпретировать вместе с трафиком.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "studify-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "Нет данных",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "mappings": [],
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 6,
+            "spanNulls": false,
+            "showPoints": "never",
+            "axisCenteredZero": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "studify-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(topk(5, histogram_quantile(0.95, sum by (le, method, route) (rate(studify_http_request_duration_seconds_bucket{environment=\"$environment\",service=\"api\",route!~\"/(livez|readyz|metrics)\"}[$__rate_interval]))) and on(method, route) (sum by (method, route) (rate(studify_http_request_duration_seconds_count{environment=\"$environment\",service=\"api\",route!~\"/(livez|readyz|metrics)\"}[$__rate_interval])) > 0))) and on() (min(up{environment=\"$environment\",service=\"api\"}) == 1)",
+          "legendFormat": "{{method}} {{route}}",
+          "refId": "A",
+          "range": true,
+          "instant": false
+        }
+      ]
+    }
+  ]
+}

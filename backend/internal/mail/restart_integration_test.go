@@ -106,6 +106,9 @@ func TestOutboxRestartAndAccountLocks(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
+	if first.ActiveJob() != nil || restarted.ActiveJob() == nil {
+		t.Fatal("unexpected active SMTP lease")
+	}
 	// Compare both lock strengths with the same SMTP connection held open.
 	for _, lock := range []string{"NO KEY UPDATE", "UPDATE"} {
 		results := make(chan error, 8)

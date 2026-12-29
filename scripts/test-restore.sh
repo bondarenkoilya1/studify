@@ -22,7 +22,10 @@ POSTGRES_PASSWORD=$(openssl rand -hex 24)
 JWT_ACCESS_SECRET=$(openssl rand -hex 32)
 JWT_REFRESH_SECRET=$(openssl rand -hex 32)
 TOTP_ENCRYPTION_KEY=$(openssl rand -base64 32)
-export POSTGRES_PASSWORD JWT_ACCESS_SECRET JWT_REFRESH_SECRET TOTP_ENCRYPTION_KEY
+STUDIFY_GRAFANA_PASSWORD=$(openssl rand -hex 32)
+STUDIFY_METRICS_PASSWORD=$(openssl rand -hex 32)
+export STUDIFY_METRICS_PASSWORD
+export POSTGRES_PASSWORD JWT_ACCESS_SECRET JWT_REFRESH_SECRET TOTP_ENCRYPTION_KEY STUDIFY_GRAFANA_PASSWORD
 cp deploy/staging/staging.env.example "$env_file"
 compose() {
  project_name=$1
@@ -33,7 +36,7 @@ cleanup() {
  for project in "$source_project" "$target_project"; do
   compose "$project" down -v || echo "Check temporary project $project" >&2
  done
- rm -rf "$work"
+ rm -rf "$work" "deploy/staging/.metrics/$source_project"
 }
 trap cleanup EXIT
 sql() {
@@ -62,3 +65,7 @@ test "$actual" = "/static/files/$name"
 media "$target_project" "cat data/files/$name" >"$work/restored"
 cmp "$work/original" "$work/restored"
 echo "Database ownership, path, length and attachment bytes match"
+deploy/staging/host-metrics.py "$source_project" verified_restore
+for event in backup verified_restore; do
+ grep -Eq "^studify_last_${event}_timestamp_seconds [1-9][0-9]*$" "deploy/staging/.metrics/$source_project/$event.prom"
+done

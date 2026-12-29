@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite",
     "gen:api": "orval",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && bun run seo/build.ts",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "test": "vitest run",

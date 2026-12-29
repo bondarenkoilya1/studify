@@ -42,6 +42,7 @@ export * from "./fileUploadResponse";
 export * from "./forbiddenResponse";
 export * from "./getCalendarParams";
 export * from "./getDashboardStatusParams";
+export * from "./getReminderParams";
 export * from "./getSharedProjectCatalogParams";
 export * from "./getStudyPlanParams";
 export * from "./getStudySearchDue";

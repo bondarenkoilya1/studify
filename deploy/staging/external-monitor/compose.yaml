@@ -1,0 +1,55 @@
+# Run on a separate approved host, NEVER in the monitored Studify project.
+services:
+  blackbox:
+    networks: [private]
+    image: ${STUDIFY_BLACKBOX_IMAGE:?set reviewed Blackbox Exporter image including digest}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    volumes:
+      - ${STUDIFY_EXTERNAL_CONFIG_DIR:?absolute generated configuration}/blackbox.yaml:/etc/blackbox/blackbox.yaml:ro
+    command: ["--config.file=/etc/blackbox/blackbox.yaml"]
+
+  prometheus:
+    networks: [private]
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    restart: unless-stopped
+    volumes:
+      - ${STUDIFY_EXTERNAL_CONFIG_DIR:?absolute generated configuration}/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - external-prometheus:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+
+  grafana:
+    networks: [private]
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${STUDIFY_EXTERNAL_GRAFANA_PORT:-13001}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${STUDIFY_EXTERNAL_GRAFANA_USER:?set operator username}
+      GF_SECURITY_ADMIN_PASSWORD: ${STUDIFY_EXTERNAL_GRAFANA_PASSWORD:?set dedicated password}
+      GF_SERVER_ROOT_URL: ${STUDIFY_EXTERNAL_GRAFANA_ROOT_URL:?set operator-accessible private URL}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      STUDIFY_ALERT_BOT_TOKEN: ${STUDIFY_ALERT_BOT_TOKEN:-}
+      STUDIFY_ALERT_CHAT_ID: ${STUDIFY_ALERT_CHAT_ID:-}
+    volumes:
+      - external-grafana:/var/lib/grafana
+      - ../../../grafana/provisioning/datasources/datasource.yaml:/etc/grafana/provisioning/datasources/prometheus.yaml:ro
+      - ../../../grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ${STUDIFY_EXTERNAL_CONFIG_DIR:?absolute generated configuration}/alerting:/etc/grafana/provisioning/alerting:ro
+
+networks:
+  private:
+
+volumes:
+  external-prometheus:
+  external-grafana:

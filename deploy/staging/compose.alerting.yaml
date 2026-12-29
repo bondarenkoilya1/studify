@@ -1,0 +1,9 @@
+# Opt-in only. Do not mount generated alerting until owner approves baseline and recipient.
+services:
+  grafana:
+    environment:
+      GF_SERVER_ROOT_URL: ${STUDIFY_INTERNAL_GRAFANA_ROOT_URL:?set operator-accessible private URL}
+      STUDIFY_ALERT_BOT_TOKEN: ${STUDIFY_ALERT_BOT_TOKEN:-}
+      STUDIFY_ALERT_CHAT_ID: ${STUDIFY_ALERT_CHAT_ID:-}
+    volumes:
+      - ${STUDIFY_INTERNAL_CONFIG_DIR:?absolute generated configuration}/alerting:/etc/grafana/provisioning/alerting:ro
