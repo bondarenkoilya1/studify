@@ -36,6 +36,9 @@ for (const [browserType, profile] of [[chromium, devices["Pixel 5"]], [webkit, d
         const page = await context.newPage();
         await page.goto(origin);
         if (javaScriptEnabled) await page.locator("#main-content").waitFor();
+        await expect(page).toHaveTitle("По учёбе — учебный планировщик задач и дедлайнов");
+        await expect(page.getByRole("link", { name: "По учёбе", exact: true })).toBeVisible();
+        await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /^По учёбе —/);
         await expect(page.getByRole("heading", { level: 1, name: "Что сдавать и когда готовиться — в одном учебном плане" })).toBeVisible();
         await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index, follow");
         await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", origin + "/");
@@ -51,6 +54,7 @@ for (const [browserType, profile] of [[chromium, devices["Pixel 5"]], [webkit, d
         await expect(page.locator('meta[property="og:image"]')).toHaveCount(0);
         if (javaScriptEnabled) {
           await expect(page.getByRole("heading", { name: "Создать аккаунт" })).toBeVisible();
+          await expect(page).toHaveTitle("Создать аккаунт — По учёбе");
           await page.goBack();
           await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", origin + "/");
         }

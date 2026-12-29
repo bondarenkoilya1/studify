@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { publicOrigin, supportEmail, LANDING_HEADLINE } from "./site-seo";
+import { publicOrigin, supportEmail, LANDING_HEADLINE, BRAND_NAME, SITE_TITLE, pageTitle } from "./site-seo";
 import { publicSeoArtifacts } from "./public-seo-artifacts";
 
 // A deliberately synthetic HTTPS origin for parsing tests only. Never resolve it.
@@ -27,6 +27,8 @@ describe("public landing build", () => {
     const files = publicSeoArtifacts(SHELL, enabled);
     const prefix = "_seo/seo-contract-fixture.notrealru";
     expect(Object.keys(files)).toEqual([`${prefix}/index.html`,`${prefix}/robots.txt`,`${prefix}/sitemap.xml`]);
+    expect(Object.values(files)[0]).toContain(">По учёбе</a>");
+    expect(Object.values(files)[0]).not.toContain(">Studify<");
     expect(files[`${prefix}/index.html`]).toContain(`<h1 class="mt-4 text-4xl font-semibold tracking-tight">${LANDING_HEADLINE}</h1>`);
     expect(files[`${prefix}/index.html`]).toContain(`<link rel="canonical" href="${ORIGIN}/" />`);
     expect(files[`${prefix}/index.html`]).toContain(`property="og:image" content="${ORIGIN}/og-preview.png"`);
@@ -46,5 +48,21 @@ describe("public landing build", () => {
       expect(supportEmail(bad)).toBeUndefined();
       expect(() => publicSeoArtifacts(SHELL, { ...enabled, VITE_SUPPORT_EMAIL: bad })).toThrow();
     }
+  });
+});
+
+describe("public branding and page titles", () => {
+  it("uses the chosen spelling, and a distinct brand title for every route", () => {
+    expect(BRAND_NAME).toBe("По учёбе");
+    expect(SITE_TITLE).toBe("По учёбе — учебный планировщик задач и дедлайнов");
+    expect(pageTitle("/")).toBe(SITE_TITLE);
+    for (const [path, title] of Object.entries({
+      "/login": "Вход", "/register": "Создать аккаунт", "/confirm": "Подтверждение почты",
+      "/confirm/synthetic-token": "Подтверждение почты", "/reset-password": "Восстановление пароля",
+      "/dashboard": "Учебный план", "/subjects/": "Предметы", "/subjects/fixture-id": "Предмет",
+      "/calendar": "Календарь", "/search": "Поиск", "/share": "Ссылки и материалы",
+      "/settings": "Настройки", "/settings/profile": "Профиль", "/settings/security": "Безопасность",
+      "/settings/sessions": "Устройства и сессии", "/missing": "Страница не найдена",
+    })) expect(pageTitle(path), path).toBe(title + " — По учёбе");
   });
 });

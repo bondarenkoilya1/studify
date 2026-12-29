@@ -63,7 +63,7 @@ export function CreateSharedProjectDialog({
           {project ? "Редактировать ссылку" : "Добавить ссылку"}
         </DialogTitle>
         <DialogDescription>
-          Сохраните ссылку для себя или поделитесь ей с пользователями Studify.
+          Сохраните ссылку для себя или поделитесь ей с пользователями «По учёбе».
         </DialogDescription>
       </DialogHeader>
 
@@ -306,7 +306,7 @@ export function CreateSharedProjectDialog({
               id="shared-project-audience"
               className="text-sm text-muted-foreground"
             >
-              Каталог доступен пользователям, которые вошли в Studify.
+              Каталог доступен пользователям, которые вошли в «По учёбе».
             </p>
             <p
               id="shared-project-public-preview"

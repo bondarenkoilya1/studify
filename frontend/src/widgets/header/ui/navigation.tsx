@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { BookOpen, CalendarDays, ListTodo, Search } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
+import { BRAND_NAME } from "@/shared/lib/site-seo";
 
 const sections = [
   { to: "/dashboard", label: "План", icon: ListTodo },
@@ -12,7 +13,7 @@ const sections = [
 export function HeaderNavigation({ mobile = false }: { mobile?: boolean }) {
   return (
     <nav
-      aria-label="Разделы Studify"
+      aria-label={"Разделы «" + BRAND_NAME + "»"}
       className={cn(
         mobile
           ? "mx-auto grid w-full grid-cols-4 gap-1 px-2 pb-2 lg:hidden"

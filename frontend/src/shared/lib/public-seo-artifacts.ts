@@ -1,4 +1,4 @@
-import { LANDING_HEADLINE, LANDING_INTRO, LANDING_BENEFITS, SOCIAL_IMAGE, SOCIAL_IMAGE_ALT, publicOrigin, supportEmail } from "./site-seo.ts";
+import { BRAND_NAME, LANDING_HEADLINE, LANDING_INTRO, LANDING_BENEFITS, SOCIAL_IMAGE, SOCIAL_IMAGE_ALT, publicOrigin, supportEmail } from "./site-seo.ts";
 
 export type SeoEnv = { STUDIFY_PUBLIC_INDEX?: string; STUDIFY_PUBLIC_ORIGIN?: string; VITE_API_URL?: string; VITE_SUPPORT_EMAIL?: string };
 const ROBOTS = '<meta name="robots" content="noindex, nofollow" />';
@@ -9,7 +9,7 @@ const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<",
 // offer and example as the React landing; createRoot replaces it on startup.
 function staticLanding(email?: string) {
   return `<div id="root"><main class="mx-auto w-full max-w-6xl px-4 sm:px-8 lg:px-10 py-10 sm:py-16">
-    <a href="/" class="font-semibold text-lg">Studify</a>
+    <a href="/" class="font-semibold text-lg">${escape(BRAND_NAME)}</a>
     <div class="grid gap-8 lg:grid-cols-2 py-10">
       <section><p class="text-sm font-semibold text-muted-foreground">Планировщик для студентов</p>
         <h1 class="mt-4 text-4xl font-semibold tracking-tight">${escape(LANDING_HEADLINE)}</h1>

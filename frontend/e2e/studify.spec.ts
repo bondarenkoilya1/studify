@@ -15,6 +15,8 @@ const password = "StudifyTestPassword123";
 
 interface MailSummary {
   ID: string;
+  Subject: string;
+  From: { Name: string; Address: string };
   To: Array<{ Address: string }>;
 }
 
@@ -147,6 +149,10 @@ async function emailLink(
   path: "confirm" | "reset-password",
 ) {
   const linkPattern = new RegExp(`https?://[^\\s<]+/${path}\\?token=[\\w-]+`);
+  const subject =
+    path === "confirm"
+      ? "По учёбе · Подтвердите почту"
+      : "По учёбе · Сброс пароля";
   let link: string | undefined;
   await expect
     .poll(
@@ -154,8 +160,11 @@ async function emailLink(
         const inbox = await request.get(`${mailpit}/api/v1/messages`);
         if (!inbox.ok()) return false;
         const { messages }: { messages: MailSummary[] } = await inbox.json();
-        const summary = messages.find((message) =>
-          message.To.some(({ Address }) => Address === email),
+        const summary = messages.find(
+          (message) =>
+            message.Subject === subject &&
+            message.From.Name === "По учёбе" &&
+            message.To.some(({ Address }) => Address === email),
         );
         if (!summary) return false;
         const emailResponse = await request.get(
@@ -163,6 +172,7 @@ async function emailLink(
         );
         if (!emailResponse.ok()) return false;
         const { Text }: { Text: string } = await emailResponse.json();
+        if (!Text.includes("«По учёбе»")) return false;
         link = Text.match(linkPattern)?.[0];
         return Boolean(link);
       },
@@ -355,7 +365,7 @@ test("shows work and deadline days in the current month and opens the task", asy
 }) => {
   await register(page);
   await page
-    .getByRole("navigation", { name: "Разделы Studify" })
+    .getByRole("navigation", { name: "Разделы «По учёбе»" })
     .getByRole("link", { name: "Предметы", exact: true })
     .click();
   const subjectName = "Лабораторные по физике";
@@ -803,7 +813,7 @@ test("opens the right home page and recovers the session across two tabs", async
     const sessionEndpoint = "**/api/auth/session";
     await page.route(sessionEndpoint, unavailable);
     const navigation = page.getByRole("navigation", {
-      name: "Разделы Studify",
+      name: "Разделы «По учёбе»",
     });
     await navigation
       .getByRole("link", { name: "Предметы", exact: true })
@@ -899,7 +909,7 @@ test("opens the right home page and recovers the session across two tabs", async
     const revoked = await page.request.delete(`${apiUrl}/api/auth/sessions/`);
     expect(revoked.status()).toBe(204);
     const navigation = page.getByRole("navigation", {
-      name: "Разделы Studify",
+      name: "Разделы «По учёбе»",
     });
     await navigation.getByRole("link", { name: "План", exact: true }).click();
     await expect(page).toHaveURL(/\/login\/?$/);
@@ -939,7 +949,9 @@ test("keeps navigation and long content usable at 320, 390 and 768 pixels", asyn
 
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto("/subjects");
-  const navigation = page.getByRole("navigation", { name: "Разделы Studify" });
+  const navigation = page.getByRole("navigation", {
+    name: "Разделы «По учёбе»",
+  });
   const subjectsLink = navigation.getByRole("link", { name: "Предметы" });
   const dashboardLink = navigation.getByRole("link", { name: "План" });
   await expect(subjectsLink).toHaveAttribute("aria-current", "page");
@@ -2254,14 +2266,18 @@ test("pilot follows a delivered reminder and removes the exported account", asyn
       async () => {
         const inbox = await request.get(`${mailpit}/api/v1/messages`);
         const { messages }: { messages: MailSummary[] } = await inbox.json();
-        const item = messages.find((m) =>
-          m.To.some((to) => to.Address === email),
+        const item = messages.find(
+          (m) =>
+            m.Subject === "По учёбе · Приближается срок сдачи задачи" &&
+            m.From.Name === "По учёбе" &&
+            m.To.some((to) => to.Address === email),
         );
         if (!item) return "";
         const message = await request.get(
           `${mailpit}/api/v1/message/${item.ID}`,
         );
         const { Text }: { Text: string } = await message.json();
+        if (!Text.includes("«По учёбе»")) return "";
         return (
           Text.match(/https?:\/\/[^\s]+\/subjects\/\d+\?task=\d+/)?.[0] ?? ""
         );

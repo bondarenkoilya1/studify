@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
+import { BRAND_NAME } from "@/shared/lib/site-seo";
 
 export function HeaderLogo({ signedIn }: { signedIn: boolean }) {
   return (
     <Link
       to={signedIn ? "/dashboard" : "/"}
-      className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg text-xl font-semibold tracking-[-0.035em] text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studify-active sm:text-2xl"
+      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg text-lg whitespace-nowrap font-semibold sm:gap-2 tracking-[-0.035em] text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studify-active sm:text-2xl"
     >
       <svg
         aria-hidden="true"
@@ -23,7 +24,7 @@ export function HeaderLogo({ signedIn }: { signedIn: boolean }) {
         />
         <path d="M20 6.3l3.2-1v6.2l-1.6-.7-1.6 1.8z" fill="#fff" />
       </svg>
-      Studify
+      {BRAND_NAME}
     </Link>
   );
 }

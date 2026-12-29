@@ -1,4 +1,4 @@
-# Studify · визуальный принцип
+# По учёбе · визуальный принцип
 Общие правила для интерфейса после пользовательского отзыва:
 
 - **Иерархия, а не декор.** Системный шрифт устройства, крупный заголовок, ясные размеры/веса, спокойные вторичные подписи. Белые рабочие поверхности на нейтральном фоне; тонкие разделители вместо пёстрых рамок, минимум теней.
@@ -7,4 +7,4 @@
 - **Адаптивность и доступность.** Читабельность, контраст, видимый фокус, цели касания не менее 44 px для основных действий; проверка 320/390/1440 px, Chromium/WebKit. Основная навигация не зависит от наведения.
 - **Единство продукта.** Один характер оформления в плане, предметах, календаре, поиске, общих материалах, профиле и входе. Пример интерфейса в гостевой версии помечен как вымышленный.
 
-Ориентиры: Apple Human Interface Guidelines — [Design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles), [Typography](https://developer.apple.com/design/human-interface-guidelines/typography), [Color](https://developer.apple.com/design/human-interface-guidelines/color), [Layout](https://developer.apple.com/design/human-interface-guidelines/layout). Это самостоятельный веб-интерфейс Studify, а не копирование системных приложений/бренда Apple.
+Ориентиры: Apple Human Interface Guidelines — [Design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles), [Typography](https://developer.apple.com/design/human-interface-guidelines/typography), [Color](https://developer.apple.com/design/human-interface-guidelines/color), [Layout](https://developer.apple.com/design/human-interface-guidelines/layout). Это самостоятельный веб-интерфейс «По учёбе», а не копирование системных приложений/бренда Apple.

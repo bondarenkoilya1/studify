@@ -33,9 +33,18 @@ export default defineConfig({
   webServer: existingServer
     ? undefined
     : {
-        command: `bun run dev --host 127.0.0.1 --port ${webUrl.port || 5173} --strictPort`,
-        env: { VITE_API_URL: apiUrl },
+        // The real release bundle is the E2E entry point, not Vite's source
+        // module URLs (which may resemble API paths). Never reuse a user's
+        // running app implicitly; opt in with E2E_EXISTING_SERVER=1.
+        command: `bun run build && bun run preview --host 127.0.0.1 --port ${webUrl.port || 5173} --strictPort`,
+        env: {
+          VITE_API_URL: apiUrl,
+          STUDIFY_PUBLIC_INDEX: "0",
+          STUDIFY_PUBLIC_ORIGIN: "",
+          VITE_SUPPORT_EMAIL: "",
+        },
         url: webUrl.origin,
-        reuseExistingServer: !process.env.CI,
+        timeout: 120_000,
+        reuseExistingServer: false,
       },
 });

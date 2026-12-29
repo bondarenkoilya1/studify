@@ -43,7 +43,7 @@ const fixtures = [
 async function install(page: Page) {
   const unexpected: string[] = [];
   await page.clock.setFixedTime(new Date("2027-01-04T12:00:00Z"));
-  await page.route("**/api/**", (r) => {
+  await page.route((url) => url.pathname.startsWith("/api/"), (r) => {
     const url = new URL(r.request().url());
     const headers = {
       "access-control-allow-origin": r.request().headers().origin ?? url.origin,
@@ -125,7 +125,7 @@ for (const width of [320, 390, 1440]) {
     );
     await expect(
       page
-        .getByRole("navigation", { name: "Разделы Studify" })
+        .getByRole("navigation", { name: "Разделы «По учёбе»" })
         .getByRole("link", { name: "Поиск" }),
     ).toHaveAttribute("aria-current", "page");
     expect(

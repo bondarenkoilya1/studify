@@ -70,7 +70,7 @@ async function calendarFixture(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height });
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.clock.setFixedTime(fixedNow);
-  await page.route("**/api/**", async (route) => {
+  await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const origin = req.headers().origin;

@@ -216,7 +216,7 @@ test("shared projects stay private unless published and show the actual sharing 
   let dialog = page.getByRole("dialog");
   await expect(
     dialog.getByText(
-      "Каталог доступен пользователям, которые вошли в Studify.",
+      "Каталог доступен пользователям, которые вошли в «По учёбе».",
     ),
   ).toBeVisible();
   const publish = () =>

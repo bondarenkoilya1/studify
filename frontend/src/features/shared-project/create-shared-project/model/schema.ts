@@ -56,7 +56,7 @@ export const createSharedProjectSchema = z
         code: "custom",
         path: ["custom_avatar_url"],
         message:
-          "Укажите адрес аватара Studify или ссылку HTTP(S) до 2048 байт.",
+          "Укажите адрес аватара в сервисе «По учёбе» или ссылку HTTP(S) до 2048 байт.",
       });
     }
   });

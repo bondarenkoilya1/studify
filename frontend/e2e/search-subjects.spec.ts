@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
+const apiPath = (url: URL) => url.pathname.startsWith("/api/");
 const subjectId = 31;
 const taskId = 501;
 const subject = {
@@ -86,7 +87,7 @@ async function fixture(page: Page, empty = false) {
 
   // Every API response, including all writes exercised below, is a fixture.
   // Requests outside the whitelist are blocked instead of reaching a server.
-  await page.route("**/api/**", (route) => {
+  await page.route(apiPath, (route) => {
     const url = new URL(route.request().url());
     const method = route.request().method();
     const path = url.pathname;
@@ -300,7 +301,7 @@ test("differentiates empty account from a search with no match", async ({
     page.getByRole("link", { name: "Перейти к предметам" }),
   ).toBeVisible();
 
-  await page.unroute("**/api/**");
+  await page.unroute(apiPath);
   await fixture(page);
   await page.goto("/search?q=несуществующее");
   await expect(

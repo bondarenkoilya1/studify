@@ -1,6 +1,6 @@
-# Studify
+# По учёбе
 
-Studify is a Go REST API for managing users, subjects, study tasks, and dashboard
+«По учёбе» (technical repository name: `studify`) is a Go REST API for managing users, subjects, study tasks, and dashboard
 statistics. PostgreSQL stores application data. The React frontend lives in
 `frontend/` and runs in the same Docker Compose stack.
 

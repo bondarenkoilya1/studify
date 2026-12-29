@@ -63,7 +63,7 @@ const tasks = [
 ];
 async function fixture(page: Page) {
   await page.clock.setFixedTime(new Date(now));
-  await page.route("**/api/**", (route) => {
+  await page.route((url) => url.pathname.startsWith("/api/"), (route) => {
     const url = new URL(route.request().url()),
       path = url.pathname;
     const origin = route.request().headers().origin;

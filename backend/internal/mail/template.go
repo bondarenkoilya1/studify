@@ -1,62 +1,80 @@
 package mail
 
-import "strings"
+import (
+	"mime"
+	"mime/quotedprintable"
+	netmail "net/mail"
+	"strings"
+)
 
 const (
-	confirmationSubject = "Studify | Confirm your account"
-	confirmationBody    = `Hi,
+	brandName           = "По учёбе"
+	confirmationSubject = brandName + " · Подтвердите почту"
+	confirmationBody    = `Здравствуйте!
 
-You're receiving this email because your email address was used to register at Studify.
+При регистрации в сервисе «По учёбе» указан этот адрес электронной почты.
 
-Please click the following link: %s
-`
-
-	passwordResetSubject = "Studify | Reset your password"
-	passwordResetBody    = `Hi,
-
-We received a request to reset the password for your Studify account.
-
-If you made this request, use the link below to choose a new password:
+Подтвердите адрес, перейдя по ссылке:
 
 %s
 
-This link will expire in 30 minutes and can only be used once.
+Если вы не регистрировались, просто проигнорируйте письмо.
 
-If you didn't request a password reset, you can safely ignore this email. Your password will not be changed unless the reset link is used.
-
-For your security, never share this link or your password with anyone. Studify will never ask you to send us your password.
-
-Best,
-The Studify Team
+Команда «По учёбе»
 `
 
-	newPasswordSubject = "Studify | Your new password"
-	newPasswordBody    = `Hi,
+	passwordResetSubject = brandName + " · Сброс пароля"
+	passwordResetBody    = `Здравствуйте!
 
-Your Studify password has been changed.
+Мы получили запрос на сброс пароля к вашему аккаунту в сервисе «По учёбе».
 
-You can use new password to sign in to your Studify account.
+Если запрос отправили вы, задайте новый пароль по ссылке:
 
-If you didn't make this change, please reset your password immediately and contact us if you need help.
+%s
 
-For your security, don't share your password with anyone.
+Ссылка действует 30 минут. Её можно использовать только один раз.
 
-Best,
-The Studify Team
+Если вы не запрашивали сброс пароля, просто проигнорируйте письмо. Пароль останется прежним, пока ссылка не будет использована.
+
+В целях безопасности никому не передавайте ссылку или пароль. Команда «По учёбе» никогда не просит прислать пароль.
+
+Команда «По учёбе»
+`
+
+	newPasswordSubject = brandName + " · Пароль изменён"
+	newPasswordBody    = `Здравствуйте!
+
+Пароль к вашему аккаунту в сервисе «По учёбе» изменён.
+
+Теперь вы можете входить с новым паролем.
+
+Если это сделали не вы, как можно скорее восстановите пароль и при необходимости обратитесь в поддержку.
+
+В целях безопасности никому не передавайте пароль.
+
+Команда «По учёбе»
 `
 )
 
 func buildMessage(sender, recipient, subject, body string) string {
 	var b strings.Builder
 
-	b.WriteString("From: <" + sender + ">\r\n")
+	b.WriteString("From: " + (&netmail.Address{Name: brandName, Address: sender}).String() + "\r\n")
 	b.WriteString("To: " + recipient + "\r\n")
-	b.WriteString("Subject: " + subject + "\r\n")
+	// RFC 2047 for the new Cyrillic subjects. Legacy queued subjects that
+	// were already encoded are ASCII and remain unchanged.
+	b.WriteString("Subject: " + mime.QEncoding.Encode("UTF-8", subject) + "\r\n")
 	b.WriteString("MIME-Version: 1.0\r\n")
 	b.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
+	b.WriteString("Content-Transfer-Encoding: quoted-printable\r\n")
 	b.WriteString("\r\n")
 
-	b.WriteString(strings.ReplaceAll(body, "\n", "\r\n"))
+	// Quoted-printable preserves UTF-8 text and links without requiring
+	// an SMTP server or relay to support 8-bit message bodies. The builder
+	// never returns a write error.
+	w := quotedprintable.NewWriter(&b)
+	_, _ = w.Write([]byte(strings.ReplaceAll(body, "\n", "\r\n")))
+	_ = w.Close()
 
 	return b.String()
 }

@@ -1,6 +1,7 @@
 // Copy shared by the public React landing and the small static landing build.
-export const SITE_TITLE = "Studify — учебный планировщик задач и дедлайнов";
-export const SITE_DESCRIPTION = "Studify — учебный планировщик задач и дедлайнов по предметам. Планируйте день работы, срок сдачи и напоминания в одном учебном календаре.";
+export const BRAND_NAME = "По учёбе";
+export const SITE_TITLE = `${BRAND_NAME} — учебный планировщик задач и дедлайнов`;
+export const SITE_DESCRIPTION = `${BRAND_NAME} — учебный планировщик задач и дедлайнов по предметам. Планируйте день работы, срок сдачи и напоминания в одном учебном календаре.`;
 export const SOCIAL_DESCRIPTION = "Когда поработать и когда сдать: учебные задачи, даты и напоминания в одном плане.";
 export const LANDING_HEADLINE = "Что сдавать и когда готовиться — в одном учебном плане";
 export const LANDING_INTRO = "Соберите задания и экзамены по предметам. Отдельно указывайте день работы и срок сдачи, чтобы понимать, что делать сегодня.";
@@ -10,7 +11,32 @@ export const LANDING_BENEFITS = [
   { title: "Напоминания о сдаче", description: "После подтверждения почты выберите, за сколько времени до дедлайна или экзамена нужно прислать напоминание." },
 ] as const;
 export const SOCIAL_IMAGE = "/og-preview.png";
-export const SOCIAL_IMAGE_ALT = "Studify. Учебный план: день работы и срок сдачи — разные даты.";
+export const SOCIAL_IMAGE_ALT = `${BRAND_NAME}. Учебный план: день работы и срок сдачи — разные даты.`;
+
+// Use generic names for parameterized routes so private subject names and
+// recovery tokens never become document titles or share-preview metadata.
+const PAGE_TITLES: Record<string, string> = {
+  "/login": "Вход",
+  "/register": "Создать аккаунт",
+  "/confirm": "Подтверждение почты",
+  "/reset-password": "Восстановление пароля",
+  "/dashboard": "Учебный план",
+  "/subjects": "Предметы",
+  "/calendar": "Календарь",
+  "/search": "Поиск",
+  "/share": "Ссылки и материалы",
+  "/settings": "Настройки",
+  "/settings/profile": "Профиль",
+  "/settings/security": "Безопасность",
+  "/settings/sessions": "Устройства и сессии",
+};
+
+export function pageTitle(pathname: string): string {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  if (path === "/") return SITE_TITLE;
+  const label = PAGE_TITLES[path] ?? (/^\/subjects\/[^/]+$/.test(path) ? "Предмет" : /^\/confirm\/[^/]+$/.test(path) ? "Подтверждение почты" : "Страница не найдена");
+  return label + " — " + BRAND_NAME;
+}
 
 // A support address is public configuration, not an address inferred from the
 // account owner, nor a new recipient. Disallow mailto parameters/HTML injection.
@@ -36,6 +62,7 @@ export function publicOrigin(value: unknown): string | undefined {
 // shell never acquires it, and an origin mismatch fails closed. Remove landing
 // canonical/preview tags when following a client navigation to a private page.
 export function syncLandingMetadata(doc: Document, pathname: string, origin: string) {
+  doc.title = pageTitle(pathname);
   const marker = publicOrigin(doc.querySelector('meta[name="studify-public-origin"]')?.getAttribute("content"));
   const indexable = pathname === "/" && marker === origin;
   doc.querySelector('meta[name="robots"]')?.setAttribute("content", indexable ? "index, follow" : "noindex, nofollow");

@@ -168,7 +168,7 @@ function SharePage() {
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Сохраняйте учебные ссылки для себя или делитесь ими в каталоге
-            Studify.
+            «По учёбе».
           </p>
         </div>
         <Button onClick={() => setEditor("new")}>

@@ -29,7 +29,7 @@ async function expectNoOverflow(page: Page) {
 // Always intercept application APIs; these are presentation/session-fixture
 // tests, not registration tests against a real account or database.
 test.beforeEach(async ({ page }) => {
-  await page.route("**/api/**", (route) => route.abort());
+  await page.route((url) => url.pathname.startsWith("/api/"), (route) => route.abort());
 });
 
 for (const width of [320, 390, 1440]) {
@@ -41,8 +41,10 @@ for (const width of [320, 390, 1440]) {
     await page.goto("/");
 
     await expect(page.getByRole("heading", { name: headline })).toBeVisible();
+    await expect(page.getByRole("link", { name: "По учёбе", exact: true })).toBeVisible();
+    await expect(page.locator("header")).not.toContainText("Studify");
     await expect(page).toHaveTitle(
-      "Studify — учебный планировщик задач и дедлайнов",
+      "По учёбе — учебный планировщик задач и дедлайнов",
     );
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
       "content",
@@ -101,6 +103,9 @@ for (const width of [320, 390, 1440]) {
     await expect(
       page.getByRole("heading", { name: "Создать аккаунт" }),
     ).toBeVisible();
+    await expect(page).toHaveTitle("Создать аккаунт — По учёбе");
+    await expect(page.getByRole("link", { name: "По учёбе", exact: true })).toBeVisible();
+    await expectNoOverflow(page);
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow");
     await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
   });

@@ -8,7 +8,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { Header } from "@/widgets/header";
 import { ArrowLeft, Home, Search } from "lucide-react";
 import { lazy, Suspense, useEffect } from "react";
-import { syncLandingMetadata } from "@/shared/lib/site-seo";
+import { BRAND_NAME, syncLandingMetadata } from "@/shared/lib/site-seo";
 
 const RouterDevtools = import.meta.env.DEV
   ? lazy(() =>
@@ -95,7 +95,7 @@ function NotFound() {
         <div className="mt-12 h-px w-full bg-border" />
 
         <p className="mt-6 text-xs text-muted-foreground">
-          Studify • Учись эффективнее
+          {BRAND_NAME} • Учись эффективнее
         </p>
       </div>
     </div>

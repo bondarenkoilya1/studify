@@ -12,7 +12,7 @@ async function installFixture(page: Page, signedIn: boolean) {
   const unexpected: string[] = [];
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
-  await page.route("**/api/**", async (route) => {
+  await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const origin = req.headers().origin;
@@ -133,7 +133,7 @@ for (const width of [320, 390, 1440]) {
     const { unexpected, pageErrors } = await installFixture(page, true);
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/dashboard");
-    const nav = page.getByRole("navigation", { name: "Разделы Studify" });
+    const nav = page.getByRole("navigation", { name: "Разделы «По учёбе»" });
     await expect(nav.getByRole("link")).toHaveCount(4);
     await expect(nav.getByRole("link").first()).toHaveText("План");
     const plan = nav.getByRole("link", { name: "План", exact: true });

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"mime"
 	"studify/internal/util"
 	"time"
 )
@@ -62,21 +61,7 @@ func (s *Service) queueStudyReminder(ctx context.Context) (bool, error) {
 		return false, err
 	}
 
-	link := fmt.Sprintf("%s/subjects/%d", s.appURL, subjectID)
-	category := "Предстоит событие по предмету"
-	body := subjectName
-	if taskID != nil {
-		link += fmt.Sprintf("?task=%d", *taskID)
-		category = "Приближается срок сдачи задачи"
-		body = fmt.Sprintf("%s\nПредмет: %s", eventName, subjectName)
-	} else {
-		link += "?event=true"
-	}
-	payload, err := s.sealMessage(message{
-		Recipient: email,
-		Subject:   mime.QEncoding.Encode("UTF-8", "Studify · "+category),
-		Body:      fmt.Sprintf("%s\n\n%s\n\nОткрыть в Studify: %s\n", category, body, link),
-	})
+	payload, err := s.sealMessage(studyReminderMessage(s.appURL, email, subjectID, taskID, subjectName, eventName))
 	if err != nil {
 		return false, err
 	}
@@ -88,4 +73,22 @@ func (s *Service) queueStudyReminder(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	return true, tx.Commit()
+}
+
+func studyReminderMessage(appURL, email string, subjectID int64, taskID *int64, subjectName, eventName string) message {
+	link := fmt.Sprintf("%s/subjects/%d", appURL, subjectID)
+	category := "Предстоит событие по предмету"
+	body := subjectName
+	if taskID != nil {
+		link += fmt.Sprintf("?task=%d", *taskID)
+		category = "Приближается срок сдачи задачи"
+		body = fmt.Sprintf("%s\nПредмет: %s", eventName, subjectName)
+	} else {
+		link += "?event=true"
+	}
+	return message{
+		Recipient: email,
+		Subject:   brandName + " · " + category,
+		Body:      fmt.Sprintf("%s\n\n%s\n\nОткрыть в сервисе «%s»: %s\n", category, body, brandName, link),
+	}
 }
